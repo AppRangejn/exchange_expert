@@ -1,18 +1,20 @@
+import { Repository } from 'typeorm';
+import { Order } from '../src/orders/entities/order.entity';
 import { OrdersService } from '../src/orders/orders.service';
 import { OrderBookService } from '../src/orders/order-book.service';
 
 // fake db, save is slow on purpose so two requests can overlap
 function createService() {
   const fakeRepo = {
-    create: (order: any) => order,
-    save: jest.fn(async (order: any) => {
+    create: (order: Partial<Order>) => order,
+    save: jest.fn(async (order: Partial<Order>) => {
       await new Promise((resolve) => setTimeout(resolve, 10));
       return order;
     }),
   };
 
   const orderBook = new OrderBookService();
-  const service = new OrdersService(fakeRepo as any, orderBook);
+  const service = new OrdersService(fakeRepo as unknown as Repository<Order>, orderBook);
   return { service, orderBook };
 }
 

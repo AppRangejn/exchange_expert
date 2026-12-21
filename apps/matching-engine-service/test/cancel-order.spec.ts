@@ -1,4 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
+import { Repository } from 'typeorm';
+import { Order } from '../src/orders/entities/order.entity';
 import { OrdersService } from '../src/orders/orders.service';
 import { OrderBookService } from '../src/orders/order-book.service';
 
@@ -13,15 +15,18 @@ function createService() {
 
   const fakeRepo = {
     // looking for order by id and ownerId
-    findOne: jest.fn(async ({ where }: any) => {
+    findOne: jest.fn(async ({ where }: { where: Partial<Order> }) => {
       const idMatches = where.id === aliceOrder.id;
       const ownerMatches = where.ownerId === undefined || where.ownerId === aliceOrder.ownerId;
       return idMatches && ownerMatches ? aliceOrder : null;
     }),
-    save: jest.fn(async (order: any) => order),
+    save: jest.fn(async (order: Partial<Order>) => order),
   };
 
-  const service = new OrdersService(fakeRepo as any, new OrderBookService());
+  const service = new OrdersService(
+    fakeRepo as unknown as Repository<Order>,
+    new OrderBookService(),
+  );
   return { service, fakeRepo, aliceOrder };
 }
 

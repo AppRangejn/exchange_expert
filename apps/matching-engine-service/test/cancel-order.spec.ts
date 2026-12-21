@@ -31,7 +31,7 @@ describe('cancelOrder', () => {
     const { service, fakeRepo, aliceOrder } = createService();
 
     // bob tries to cancel alice order
-    const attempt = service.cancelOrder('order-1', 'ABC', 'bob');
+    const attempt = service.cancelOrder('order-1', 'bob');
 
     // should fail and nothing is saved
     await expect(attempt).rejects.toBeInstanceOf(NotFoundException);
@@ -42,7 +42,7 @@ describe('cancelOrder', () => {
   it('alice can cancel her own order', async () => {
     const { service, aliceOrder } = createService();
 
-    await service.cancelOrder('order-1', 'ABC', 'alice');
+    await service.cancelOrder('order-1', 'alice');
 
     expect(aliceOrder.status).toBe('cancelled');
   });

@@ -15,7 +15,45 @@ export class OrdersService {
     private readonly orderBook: OrderBookService,
   ) {}
 
-  async submitOrder(dto: SubmitOrderDto, ownerId: string): Promise<Trade[]> {
+  // one queue per instrument, tasks run one by one
+  private readonly queues = new Map<string, Promise<unknown>>();
+
+  private runExclusive<T>(instrument: string, task: () => Promise<T>): Promise<T> {
+    // last task in line (or nothing if queue is empty)
+    const last = this.queues.get(instrument) ?? Promise.resolve();
+
+    // our task starts after the last one
+    const result = last.then(task);
+
+    // next task waits for us, even if we fail
+    this.queues.set(instrument, result.catch(() => undefined));
+
+    return result;
+  }
+
+  submitOrder(dto: SubmitOrderDto, ownerId: string): Promise<Trade[]> {
+    return this.runExclusive(dto.instrument, () => this.processOrder(dto, ownerId));
+  }
+
+  async cancelOrder(orderId: string, ownerId: string): Promise<void> {
+    // find the order first: its instrument tells us which queue to use
+    // (we do not trust an instrument sent by the client)
+    const order = await this.orders.findOne({ where: { id: orderId, ownerId } });
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+    return this.runExclusive(order.instrument, () => this.processCancel(orderId, ownerId));
+  }
+
+  async listOwn(ownerId: string): Promise<Order[]> {
+    return this.orders.find({ where: { ownerId } });
+  }
+
+  getDepth(instrument: string) {
+    return this.orderBook.depth(instrument);
+  }
+
+  private async processOrder(dto: SubmitOrderDto, ownerId: string): Promise<Trade[]> {
     const incoming: Order = {
       id: randomUUID(),
       ownerId,
@@ -28,47 +66,39 @@ export class OrdersService {
       createdAt: new Date(),
     };
 
+    // match against the current book
     const book = this.orderBook.snapshot(dto.instrument);
     const result = matchOrder(book, incoming);
 
+    // save the order in db
     await this.orders.save(
       this.orders.create({
         ...incoming,
-        remainingQuantity: result.restingOrder
-          ? result.restingOrder.remainingQuantity
-          : '0',
+        remainingQuantity: result.restingOrder ? result.restingOrder.remainingQuantity : '0',
         status: result.restingOrder ? result.restingOrder.status : 'filled',
       }),
     );
 
+    // update the book
     this.orderBook.replace(dto.instrument, {
       bids: result.updatedBids,
       asks: result.updatedAsks,
     });
 
-    // TODO: опублікувати result.trades у чергу подій для settlement-service
-    // (наприклад, Redis Streams / Kafka, партиційовано за instrument).
-    // Поки що угоди лише повертаються викликачу й нікуди не публікуються.
-
+    // TODO: publish result.trades to settlement-service (Redis Streams / Kafka)
     return result.trades;
   }
 
-  async cancelOrder(orderId: string, instrument: string, ownerId: string): Promise<void> {
+  private async processCancel(orderId: string, ownerId: string): Promise<void> {
+    // read the order again inside the queue: it could change while we waited
     const order = await this.orders.findOne({ where: { id: orderId, ownerId } });
     if (!order) {
-      throw new NotFoundException('Заявку не знайдено');
+      throw new NotFoundException('Order not found');
     }
+
     order.status = 'cancelled';
     order.remainingQuantity = '0';
     await this.orders.save(order);
-    this.orderBook.removeOrder(instrument, orderId);
-  }
-
-  async listOwn(ownerId: string): Promise<Order[]> {
-    return this.orders.find({ where: { ownerId } });
-  }
-
-  getDepth(instrument: string) {
-    return this.orderBook.depth(instrument);
+    this.orderBook.removeOrder(order.instrument, orderId);
   }
 }

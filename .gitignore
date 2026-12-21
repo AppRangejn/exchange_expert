@@ -3,5 +3,6 @@ dist/
 .next/
 .env
 .DS_Store
+.vscode/
 *.log
 coverage/

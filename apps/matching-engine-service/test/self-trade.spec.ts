@@ -1,5 +1,5 @@
-import { matchOrder } from '../src/orders/matcher';
 import { Order } from '../src/orders/entities/order.entity';
+import { matchOrder } from '../src/orders/matcher';
 
 function makeOrder(overrides: Partial<Order>): Order {
   return {
@@ -9,7 +9,8 @@ function makeOrder(overrides: Partial<Order>): Order {
     side: overrides.side ?? 'buy',
     price: overrides.price ?? '100.00',
     quantity: overrides.quantity ?? '1.00000000',
-    remainingQuantity: overrides.remainingQuantity ?? overrides.quantity ?? '1.00000000',
+    remainingQuantity:
+      overrides.remainingQuantity ?? overrides.quantity ?? '1.00000000',
     status: overrides.status ?? 'open',
     createdAt: overrides.createdAt ?? new Date(),
   };
@@ -34,6 +35,9 @@ describe('self-trade prevention', () => {
 
     const result = matchOrder({ bids: [], asks: [restingSell] }, incomingBuy);
 
-    expect(result).toBeTruthy();
+    expect(result.trades).toHaveLength(0);
+    expect(result.restingOrder?.id).toBe('buy-1');
+    expect(result.updatedBids.map((o) => o.id)).toEqual(['buy-1']);
+    expect(result.updatedAsks.map((o) => o.id)).toEqual(['sell-1']);
   });
 });

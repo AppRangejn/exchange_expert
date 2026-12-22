@@ -34,4 +34,9 @@ export class TradeRecord implements Trade {
   @Index()
   @Column({ type: 'timestamptz' })
   executedAt: Date;
+
+  // empty until the trade is in the queue
+  @Index()
+  @Column({ type: 'timestamptz', nullable: true })
+  publishedAt?: Date | null;
 }

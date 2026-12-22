@@ -145,7 +145,7 @@ export class OrdersService {
     });
     this.publishBook(dto.instrument);
 
-    // TODO: send the saved trades to settlement-service (Redis Streams)
+    // the saved trades are sent to the queue by TradePublisherService
     return result.trades;
   }
 

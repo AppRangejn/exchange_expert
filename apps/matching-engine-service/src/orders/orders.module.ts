@@ -6,6 +6,7 @@ import { OrderBookService } from './order-book.service';
 import { OrdersGateway } from './gateway/orders.gateway';
 import { Order } from './entities/order.entity';
 import { BookFeedService } from './book-feed.service';
+import { TradePublisherService } from './trade-publisher.service';
 import { RedisLockService } from '../locks/redis-lock.service';
 import { InstrumentOwnershipService } from '../locks/instrument-ownership.service';
 import { InstrumentOwner } from './entities/instrument-owner.entity';
@@ -20,6 +21,7 @@ import { InstrumentOwner } from './entities/instrument-owner.entity';
     RedisLockService,
     InstrumentOwnershipService,
     BookFeedService,
+    TradePublisherService,
   ],
   exports: [OrderBookService],
 })

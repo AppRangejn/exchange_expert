@@ -1,0 +1,141 @@
+import { randomUUID } from 'crypto';
+import Redis from 'ioredis';
+import { DataSource } from 'typeorm';
+import { SettleTradeDto } from '../src/trades/dto/settle-trade.dto';
+import { LedgerEntry } from '../src/trades/entities/ledger-entry.entity';
+import { SettledTrade } from '../src/trades/entities/settled-trade.entity';
+import { Wallet } from '../src/trades/entities/wallet.entity';
+import {
+  DEAD_STREAM,
+  TRADE_INSTRUMENTS,
+  TradeConsumerService,
+  tradeStream,
+} from '../src/trades/trade-consumer.service';
+import { TradesService } from '../src/trades/trades.service';
+
+// needs real Postgres and Redis: docker compose up -d exchange-db redis
+// everything happens in a temporary db schema, your data is not touched
+const schema = `test_${randomUUID().slice(0, 8)}`;
+const connection = {
+  type: 'postgres' as const,
+  host: 'localhost',
+  port: Number(process.env.TEST_DATABASE_PORT ?? 5433),
+  username: 'exchange',
+  password: 'exchange',
+  database: 'exchange',
+};
+
+describe('settlement', () => {
+  let admin: DataSource;
+  let dataSource: DataSource;
+  let service: TradesService;
+
+  beforeAll(async () => {
+    admin = await new DataSource(connection).initialize();
+    await admin.query(`create schema ${schema}`);
+    dataSource = await new DataSource({
+      ...connection,
+      schema,
+      extra: { options: `-c search_path=${schema},public` },
+      entities: [Wallet, LedgerEntry, SettledTrade],
+      synchronize: true,
+    }).initialize();
+    service = new TradesService(dataSource);
+  });
+  afterAll(async () => {
+    await dataSource.destroy();
+    await admin.query(`drop schema ${schema} cascade`);
+    await admin.destroy();
+  });
+
+  const trade = (buyerId: string, sellerId: string): SettleTradeDto => ({
+    tradeId: randomUUID(),
+    instrument: 'ABC',
+    buyOrderId: randomUUID(),
+    sellOrderId: randomUUID(),
+    buyerId,
+    sellerId,
+    price: '100.10',
+    quantity: '0.30000000',
+    executedAt: new Date().toISOString(),
+  });
+  const balances = async (userId: string) => {
+    const rows = await dataSource.getRepository(Wallet).findBy({ userId });
+    return Object.fromEntries(rows.map((w) => [w.asset, Number(w.balance)]));
+  };
+
+  it('moves money and instrument exactly once, even if the event repeats', async () => {
+    const [bob, alice] = [randomUUID(), randomUUID()];
+    const event = trade(bob, alice);
+
+    // two copies at the same time, then one more later
+    const first = await Promise.all([service.settle(event), service.settle(event)]);
+    const later = await service.settle(event);
+
+    expect(first.filter(Boolean)).toHaveLength(1);
+    expect(later).toBe(false);
+    expect(await balances(bob)).toEqual({ $CASH: -30.03, ABC: 0.3 });
+    expect(await balances(alice)).toEqual({ $CASH: 30.03, ABC: -0.3 });
+  });
+
+  it('adds up many parallel trades without losing any', async () => {
+    const [bob, alice] = [randomUUID(), randomUUID()];
+    // both directions at once: the case which could deadlock
+    await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        service.settle(i % 2 ? trade(bob, alice) : trade(alice, bob)),
+      ),
+    );
+    await service.settle(trade(bob, alice));
+
+    expect(await balances(bob)).toEqual({ $CASH: -30.03, ABC: 0.3 });
+  });
+
+  it('reconciles, and notices a wallet changed by hand', async () => {
+    const all = () => service.reconcile(new Date(0), new Date(Date.now() + 60_000));
+    const before = await all();
+
+    await dataSource.query('update wallets set balance = balance + 1');
+
+    expect(before).toMatchObject({ ok: true, unbalancedAssets: [], wrongWallets: 0 });
+    expect(before.tradedValue).toBe(before.cashMoved);
+    expect((await all()).ok).toBe(false);
+  });
+
+  describe('queue consumer', () => {
+    let redis: Redis;
+    let consumer: TradeConsumerService;
+    const instrument = `T${randomUUID().slice(0, 8).toUpperCase()}`;
+    const stream = tradeStream(instrument);
+    beforeAll(() => {
+      redis = new Redis({ port: Number(process.env.REDIS_PORT ?? 6379) });
+    });
+    // runs also when the test fails, an open connection would hang jest
+    afterAll(async () => {
+      await consumer.onModuleDestroy();
+      await redis.del(stream);
+      await redis.srem(TRADE_INSTRUMENTS, instrument);
+      await redis.quit();
+    });
+
+    it('retries a failed trade and puts a broken message aside', async () => {
+      const event = { ...trade(randomUUID(), randomUUID()), instrument };
+      await redis.sadd(TRADE_INSTRUMENTS, instrument);
+      await redis.xadd(stream, '*', 'trade', 'not json');
+      await redis.xadd(stream, '*', 'trade', JSON.stringify(event));
+      const settle = jest.fn().mockRejectedValueOnce(new Error('db is down')).mockResolvedValue(true);
+      consumer = new TradeConsumerService({ settle } as unknown as TradesService);
+      const deadBefore = await redis.xlen(DEAD_STREAM);
+      await new Promise((resolve) => setTimeout(resolve, 200)); // connecting
+
+      await consumer.consume(); // fails on the good message
+      await consumer.consume(); // gets it again
+      await consumer.consume(); // nothing left
+
+      expect(settle).toHaveBeenCalledTimes(2);
+      expect(await redis.xlen(DEAD_STREAM)).toBe(deadBefore + 1);
+      const [unfinished] = (await redis.xpending(stream, 'settlement')) as [number];
+      expect(unfinished).toBe(0);
+    });
+  });
+});

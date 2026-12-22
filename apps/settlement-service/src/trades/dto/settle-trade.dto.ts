@@ -1,13 +1,13 @@
-import { IsNumberString, IsString, IsUUID } from 'class-validator';
+import { IsISO8601, IsUUID, Matches } from 'class-validator';
 
-// Каркас DTO для події угоди, що приходитиме з matching-engine-service
-// через чергу. Поки що ендпоінт приймає її напряму по HTTP для зручності
-// розробки — інтеграцію з реальною чергою потрібно додати (див. ТЗ).
+const POSITIVE_DECIMAL = /^(?=.*[1-9])\d{1,10}(\.\d{1,8})?$/;
+
+// a trade event, as matching-engine-service puts it into the queue
 export class SettleTradeDto {
   @IsUUID()
   tradeId: string;
 
-  @IsString()
+  @Matches(/^[A-Z0-9]{1,12}$/)
   instrument: string;
 
   @IsUUID()
@@ -16,9 +16,18 @@ export class SettleTradeDto {
   @IsUUID()
   sellOrderId: string;
 
-  @IsNumberString()
+  @IsUUID()
+  buyerId: string;
+
+  @IsUUID()
+  sellerId: string;
+
+  @Matches(POSITIVE_DECIMAL)
   price: string;
 
-  @IsNumberString()
+  @Matches(POSITIVE_DECIMAL)
   quantity: string;
+
+  @IsISO8601()
+  executedAt: string;
 }

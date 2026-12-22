@@ -1,0 +1,109 @@
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import Redis from 'ioredis';
+import { SettleTradeDto } from './dto/settle-trade.dto';
+import { TradesService } from './trades.service';
+
+// the same names as in matching-engine-service (trade-publisher.service.ts)
+export const TRADE_INSTRUMENTS = 'trade-instruments';
+export const tradeStream = (instrument: string) => `trades:${instrument}`;
+
+export const GROUP = 'settlement';
+export const DEAD_STREAM = 'trades-dead'; // messages we cannot understand
+const CONSUMER = 'settlement-1'; // fixed: after a restart we get our unfinished messages
+const EVERY_MS = 500;
+
+type StreamReply = [stream: string, entries: [id: string, fields: string[]][]][] | null;
+
+/**
+ * Reads trade events from Redis Streams. A message is acknowledged only after
+ * the money is moved, so a crash means "deliver again", never "lose".
+ */
+@Injectable()
+export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(TradeConsumerService.name);
+  private readonly redis = new Redis({
+    host: process.env.REDIS_HOST ?? 'localhost',
+    port: Number(process.env.REDIS_PORT ?? 6379),
+    maxRetriesPerRequest: 1,
+  });
+  private timer?: NodeJS.Timeout;
+  private running: Promise<unknown> | null = null;
+
+  constructor(private readonly trades: TradesService) {}
+
+  onModuleInit() {
+    this.timer = setInterval(() => {
+      if (this.running) return;
+      this.running = this.consume()
+        .catch((err: Error) => this.logger.warn(`Cannot read trades: ${err.message}`))
+        .finally(() => (this.running = null));
+    }, EVERY_MS);
+  }
+
+  async onModuleDestroy() {
+    clearInterval(this.timer);
+    await this.running;
+    this.redis.disconnect();
+  }
+
+  async consume(): Promise<void> {
+    for (const instrument of await this.redis.smembers(TRADE_INSTRUMENTS)) {
+      await this.consumeStream(tradeStream(instrument));
+    }
+  }
+
+  private async consumeStream(stream: string): Promise<void> {
+    await this.createGroup(stream);
+    // "0": read before but not acknowledged (we crashed or failed), ">": new
+    for (const from of ['0', '>']) {
+      const reply = (await this.redis.xreadgroup(
+        'GROUP', GROUP, CONSUMER, 'COUNT', 100, 'STREAMS', stream, from,
+      )) as StreamReply;
+
+      for (const [id, fields] of reply?.[0]?.[1] ?? []) {
+        // stop at the first failure to keep the order of this instrument
+        if (!(await this.handle(stream, id, fields?.[1]))) return;
+      }
+    }
+  }
+
+  private async handle(stream: string, id: string, payload: string): Promise<boolean> {
+    const trade = await this.parse(payload);
+    if (!trade) {
+      // retrying cannot help; keep a copy so nothing disappears silently
+      this.logger.error(`Bad trade message ${id} in ${stream}, moved to ${DEAD_STREAM}`);
+      await this.redis.xadd(DEAD_STREAM, '*', 'stream', stream, 'trade', payload ?? '');
+    } else {
+      try {
+        if (await this.trades.settle(trade)) {
+          this.logger.log(`Settled trade ${trade.tradeId}`);
+        }
+      } catch (err) {
+        this.logger.warn(`Trade ${trade.tradeId} will be retried: ${(err as Error).message}`);
+        return false;
+      }
+    }
+    await this.redis.xack(stream, GROUP, id);
+    return true;
+  }
+
+  private async parse(payload: string): Promise<SettleTradeDto | null> {
+    try {
+      const trade = plainToInstance(SettleTradeDto, JSON.parse(payload) as object);
+      return (await validate(trade)).length === 0 ? trade : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async createGroup(stream: string): Promise<void> {
+    try {
+      // "0": the group starts from the very first message
+      await this.redis.xgroup('CREATE', stream, GROUP, '0', 'MKSTREAM');
+    } catch (err) {
+      if (!(err as Error).message.startsWith('BUSYGROUP')) throw err;
+    }
+  }
+}

@@ -51,8 +51,10 @@ services:
   settlement-service:
     build: ./apps/settlement-service
     env_file: ./apps/settlement-service/.env.example
+    restart: on-failure
     depends_on:
       - exchange-db
+      - redis
     ports:
       - '3002:3002'
 

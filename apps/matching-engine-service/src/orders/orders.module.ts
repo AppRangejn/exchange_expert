@@ -7,6 +7,7 @@ import { OrdersGateway } from './gateway/orders.gateway';
 import { Order } from './entities/order.entity';
 import { BookFeedService } from './book-feed.service';
 import { TradePublisherService } from './trade-publisher.service';
+import { OrderRateLimitGuard } from './order-rate-limit.guard';
 import { RedisLockService } from '../locks/redis-lock.service';
 import { InstrumentOwnershipService } from '../locks/instrument-ownership.service';
 import { InstrumentOwner } from './entities/instrument-owner.entity';
@@ -23,6 +24,7 @@ import { TradeRecord } from './entities/trade.entity';
     InstrumentOwnershipService,
     BookFeedService,
     TradePublisherService,
+    OrderRateLimitGuard,
   ],
   exports: [OrderBookService],
 })

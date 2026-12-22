@@ -1,7 +1,16 @@
 import { GatewayTimeoutException, HttpException } from '@nestjs/common';
+import { timingSafeEqual } from 'crypto';
 import { NotOwnerException } from '../locks/not-owner.exception';
 
 const FORWARDED_HEADER = 'x-engine-forwarded';
+
+// true only if the header carries the secret which the engines share,
+// a user cannot make it up
+export function isFromOtherEngine(headers: IncomingRequest['headers']): boolean {
+  const secret = Buffer.from(process.env.FORWARD_SECRET ?? '');
+  const received = Buffer.from(String(headers[FORWARDED_HEADER] ?? ''));
+  return secret.length > 0 && received.length === secret.length && timingSafeEqual(received, secret);
+}
 
 // errors which mean the request never left this server
 const NOT_CONNECTED = [
@@ -40,7 +49,7 @@ async function forward<T>(notOwner: NotOwnerException, req: IncomingRequest): Pr
       headers: {
         'content-type': 'application/json',
         authorization: String(req.headers.authorization ?? ''),
-        [FORWARDED_HEADER]: '1',
+        [FORWARDED_HEADER]: process.env.FORWARD_SECRET || '1',
       },
       body: req.method === 'POST' ? JSON.stringify(req.body) : undefined,
       signal: AbortSignal.timeout(5000),

@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OrdersService } from './orders.service';
+import { OrderRateLimitGuard } from './order-rate-limit.guard';
 import { INSTRUMENT_PATTERN, SubmitOrderDto } from './dto/submit-order.dto';
 import { IncomingRequest, runOnOwner } from './owner-forwarder';
 
@@ -26,6 +27,7 @@ export class OrdersController {
   constructor(private readonly orders: OrdersService) {}
 
   @Post()
+  @UseGuards(OrderRateLimitGuard)
   submit(@Body() dto: SubmitOrderDto, @Request() req: AuthenticatedRequest) {
     return runOnOwner(req, () => this.orders.submitOrder(dto, req.user.userId));
   }

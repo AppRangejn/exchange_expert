@@ -1,7 +1,7 @@
 // Chaos test: kill the engine which owns an instrument while orders are coming
 // in, then check that nothing was lost, duplicated or paid twice.
 //
-//   docker compose up --build -d
+//   ORDER_RATE_LIMIT=1000 docker compose up --build -d
 //   node scripts/chaos-test.mjs
 //
 // Uses a new instrument and new users on every run, so it can be repeated.
@@ -138,6 +138,9 @@ console.log(`orders in db ${orders.length}, trades ${trades.length}`);
 if (survivedBy.length) {
   console.log(`first order accepted after the kill: ${((survivedBy[0].at - killedAt) / 1000).toFixed(1)} s later`);
 }
+
+check('the rate limit did not get in the way',
+  statuses[429] ? [`${statuses[429]} orders got 429, start the stack with ORDER_RATE_LIMIT=1000`] : []);
 
 check('orders were accepted both before and after the kill',
   accepted.some((o) => o.at < killedAt) && survivedBy.length ? [] : ['the kill did not happen under load']);

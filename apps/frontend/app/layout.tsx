@@ -15,6 +15,7 @@ export default function RootLayout({
         <nav style={{ display: 'flex', gap: 16, justifyContent: 'center', padding: 12 }}>
           <Link href="/orderbook">Книга заявок</Link>
           <Link href="/orders">Подати заявку</Link>
+          <Link href="/my-orders">Мої заявки</Link>
           <Link href="/login">Вхід</Link>
         </nav>
         {children}

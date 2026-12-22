@@ -1,4 +1,4 @@
-import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 export type OrderSide = 'buy' | 'sell';
 export type OrderStatus = 'open' | 'partially_filled' | 'filled' | 'cancelled';
@@ -8,6 +8,8 @@ export class Order {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
+  // every ownership check and "my orders" searches by owner
+  @Index()
   @Column()
   ownerId: string;
 

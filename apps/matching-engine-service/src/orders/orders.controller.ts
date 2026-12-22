@@ -5,6 +5,7 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Post,
   Query,
   Request,
@@ -43,7 +44,7 @@ export class OrdersController {
   }
 
   @Delete(':id')
-  cancel(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  cancel(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
     return runOnOwner(req, () => this.orders.cancelOrder(id, req.user.userId));
   }
 }

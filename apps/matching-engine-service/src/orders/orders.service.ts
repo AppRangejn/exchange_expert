@@ -59,7 +59,8 @@ export class OrdersService {
   }
 
   async listOwn(ownerId: string): Promise<Order[]> {
-    return this.orders.find({ where: { ownerId } });
+    // newest first, and never an unlimited list
+    return this.orders.find({ where: { ownerId }, order: { createdAt: 'DESC' }, take: 100 });
   }
 
   getDepth(instrument: string) {
@@ -166,8 +167,8 @@ export class OrdersService {
       throw new ConflictException(`Order is already ${order.status}`);
     }
 
+    // the remainder is kept: quantity - remaining is what was really traded
     order.status = 'cancelled';
-    order.remainingQuantity = '0';
     await this.ownership.write(instrument, (orders) => orders.save(order));
     if (this.orderBook.removeOrder(order.instrument, orderId)) {
       this.publishBook(order.instrument);

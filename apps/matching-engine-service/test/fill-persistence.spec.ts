@@ -67,6 +67,17 @@ describe('fills are saved for resting orders', () => {
     expect(Number(orderOf('alice').remainingQuantity)).toBe(2);
   });
 
+  it('keeps what was already traded when the rest is cancelled', async () => {
+    const { service, orderOf } = createService();
+
+    await service.submitOrder(sell(3), 'alice');
+    await service.submitOrder(buy(1), 'bob');
+    await service.cancelOrder(orderOf('alice').id, 'alice');
+
+    expect(orderOf('alice').status).toBe('cancelled');
+    expect(Number(orderOf('alice').remainingQuantity)).toBe(2);
+  });
+
   it('does not allow cancelling a filled order', async () => {
     const { service, orderOf } = createService();
 

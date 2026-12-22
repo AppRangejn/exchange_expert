@@ -1,18 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { engineFetch } from '@/lib/api';
+import { EngineError, engineFetch } from '@/lib/api';
+import { SESSION_COOKIE } from '@/lib/session';
 
-// NOTE (стартовий код): проксі поки що без передачі Authorization —
-// автентифікацію на фронтенді потрібно підключити (див. ТЗ щодо
-// перенесеного модуля автентифікації).
+// proxy to the engine: takes the token from the cookie and adds it to the request
 export async function POST(req: NextRequest) {
-  const body = await req.json();
+  const token = req.cookies.get(SESSION_COOKIE)?.value;
+  if (!token) {
+    return NextResponse.json({ error: 'Увійдіть, щоб подати заявку' }, { status: 401 });
+  }
+  const body = await req.json().catch(() => null);
   try {
     const trades = await engineFetch('/orders', {
       method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
       body: JSON.stringify(body),
     });
-    return NextResponse.json(trades);
+    return NextResponse.json(trades, { status: 201 });
   } catch (err) {
-    return NextResponse.json({ error: (err as Error).message }, { status: 400 });
+    const status = err instanceof EngineError ? err.status : 500;
+    return NextResponse.json({ error: (err as Error).message }, { status });
   }
 }

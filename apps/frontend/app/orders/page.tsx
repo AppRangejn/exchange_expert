@@ -23,8 +23,10 @@ export default function OrdersPage() {
           quantity: Number(quantity),
         }),
       });
-      if (!res.ok) throw new Error('Не вдалося подати заявку');
-      const trades = await res.json();
+      const data = await res.json();
+      // show what the server says: not logged in, bad price...
+      if (!res.ok) throw new Error(data.error);
+      const trades = data;
       setResult(`Заявку прийнято. Угод: ${trades.length}`);
     } catch (err) {
       setResult((err as Error).message);

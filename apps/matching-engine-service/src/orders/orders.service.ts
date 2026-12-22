@@ -119,10 +119,10 @@ export class OrdersService {
     const book = this.orderBook.snapshot(dto.instrument);
     const result = matchOrder(book, incoming);
 
-    // save the new order and every order it matched in one transaction,
-    // which fails if another instance has taken the instrument
-    await this.ownership.write(dto.instrument, (orders) =>
-      orders.save(
+    // save the new order, every order it matched and the trades in one
+    // transaction, which fails if another instance has taken the instrument
+    await this.ownership.write(dto.instrument, async (orders, trades) => {
+      await orders.save(
         orders.create([
           {
             ...incoming,
@@ -131,8 +131,12 @@ export class OrdersService {
           },
           ...result.updatedResting,
         ]),
-      ),
-    );
+      );
+      // insert (not save): a repeated trade id must fail, not overwrite
+      if (result.trades.length > 0) {
+        await trades.insert(result.trades);
+      }
+    });
 
     // update the book
     this.orderBook.replace(dto.instrument, {
@@ -141,7 +145,7 @@ export class OrdersService {
     });
     this.publishBook(dto.instrument);
 
-    // TODO: publish result.trades to settlement-service (Redis Streams / Kafka)
+    // TODO: send the saved trades to settlement-service (Redis Streams)
     return result.trades;
   }
 

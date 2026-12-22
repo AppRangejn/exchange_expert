@@ -5,6 +5,8 @@ export interface Trade {
   instrument: string;
   buyOrderId: string;
   sellOrderId: string;
+  buyerId: string; // whose money leaves
+  sellerId: string; // whose money arrives
   price: string;
   quantity: string;
   executedAt: Date;

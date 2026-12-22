@@ -6,6 +6,7 @@ import { OrdersModule } from './orders/orders.module';
 import { User } from './auth/entities/user.entity';
 import { Order } from './orders/entities/order.entity';
 import { InstrumentOwner } from './orders/entities/instrument-owner.entity';
+import { TradeRecord } from './orders/entities/trade.entity';
 
 @Module({
   imports: [
@@ -17,7 +18,7 @@ import { InstrumentOwner } from './orders/entities/instrument-owner.entity';
       username: process.env.DATABASE_USER,
       password: process.env.DATABASE_PASSWORD,
       database: process.env.DATABASE_NAME,
-      entities: [User, Order, InstrumentOwner],
+      entities: [User, Order, InstrumentOwner, TradeRecord],
       synchronize: true, // OK для стартового репо
     }),
     AuthModule,

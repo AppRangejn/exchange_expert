@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import { DataSource, Repository } from 'typeorm';
 import { InstrumentOwner } from '../orders/entities/instrument-owner.entity';
 import { Order } from '../orders/entities/order.entity';
+import { TradeRecord } from '../orders/entities/trade.entity';
 import { NotOwnerException } from './not-owner.exception';
 import { RedisLockService } from './redis-lock.service';
 
@@ -65,7 +66,10 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
   }
 
   // Runs the write in a transaction, only if nobody took over after us.
-  async write<T>(instrument: string, work: (orders: Repository<Order>) => Promise<T>): Promise<T> {
+  async write<T>(
+    instrument: string,
+    work: (orders: Repository<Order>, trades: Repository<TradeRecord>) => Promise<T>,
+  ): Promise<T> {
     const mine = this.owned.get(instrument);
     if (!mine) throw new ServiceUnavailableException('Ownership lost, try again');
 
@@ -79,7 +83,7 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
         if (row?.epoch !== mine.epoch) {
           throw new ServiceUnavailableException('Ownership lost, try again');
         }
-        return work(manager.getRepository(Order));
+        return work(manager.getRepository(Order), manager.getRepository(TradeRecord));
       });
     } catch (err) {
       // we do not know what reached the db: give the instrument up,

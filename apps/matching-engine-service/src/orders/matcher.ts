@@ -37,6 +37,8 @@ export function matchOrder(book: BookSnapshot, incoming: Order): MatchResult {
         instrument: incoming.instrument,
         buyOrderId: incoming.side === 'buy' ? incoming.id : resting.id,
         sellOrderId: incoming.side === 'buy' ? resting.id : incoming.id,
+        buyerId: incoming.side === 'buy' ? incoming.ownerId : resting.ownerId,
+        sellerId: incoming.side === 'buy' ? resting.ownerId : incoming.ownerId,
         price: resting.price, // виконання за ціною заявки, що вже стояла в книзі
         quantity: tradeQty.toFixed(8),
         executedAt: new Date(),

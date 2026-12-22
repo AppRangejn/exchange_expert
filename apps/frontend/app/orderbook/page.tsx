@@ -54,8 +54,13 @@ export default function OrderBookPage() {
       lastSeq = null;
       setStatus('reconnecting');
     });
+    // the server may be unable to answer (owner is changing): ask again
+    const retry = setInterval(() => {
+      if (socket.connected && lastSeq === null) socket.emit('subscribe', INSTRUMENT);
+    }, 2000);
 
     return () => {
+      clearInterval(retry);
       socket.disconnect();
     };
   }, []);

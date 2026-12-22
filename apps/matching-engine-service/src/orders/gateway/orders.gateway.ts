@@ -1,3 +1,4 @@
+import { OnModuleInit } from '@nestjs/common';
 import {
   OnGatewayConnection,
   SubscribeMessage,
@@ -5,7 +6,9 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { OrderBookService } from '../order-book.service';
+import { BookFeedService } from '../book-feed.service';
+import { INSTRUMENT_PATTERN } from '../dto/submit-order.dto';
+import { OrdersService } from '../orders.service';
 
 /**
  * Трансляція оновлень order book підписаним клієнтам. Кожен клієнт
@@ -13,24 +16,38 @@ import { OrderBookService } from '../order-book.service';
  * після кожної зміни.
  */
 @WebSocketGateway({ cors: { origin: '*' } })
-export class OrdersGateway implements OnGatewayConnection {
+export class OrdersGateway implements OnGatewayConnection, OnModuleInit {
   @WebSocketServer()
   server: Server;
 
-  constructor(private readonly orderBook: OrderBookService) {}
+  constructor(
+    private readonly orders: OrdersService,
+    private readonly feed: BookFeedService,
+  ) {}
+
+  async onModuleInit() {
+    // the book may come from another instance
+    await this.feed.onBook((instrument, depth) => {
+      this.server.to(instrument).emit('book', depth);
+    });
+  }
 
   handleConnection(client: Socket) {
     client.emit('connected', { message: 'ok' });
   }
 
   @SubscribeMessage('subscribe')
-  subscribe(client: Socket, instrument: string) {
-    client.join(instrument);
-    // full picture on request; later changes arrive as 'book'
-    client.emit('snapshot', this.orderBook.depth(instrument));
-  }
+  async subscribe(client: Socket, instrument: string) {
+    if (typeof instrument !== 'string' || !INSTRUMENT_PATTERN.test(instrument)) return;
+    await client.join(instrument);
 
-  broadcastDepth(instrument: string) {
-    this.server.to(instrument).emit('book', this.orderBook.depth(instrument));
+    // full picture on request; later changes arrive as 'book'
+    try {
+      client.emit('snapshot', await this.orders.getDepth(instrument));
+    } catch {
+      // another instance owns it: send the last book it published
+      const stored = await this.feed.latest(instrument).catch(() => null);
+      if (stored) client.emit('snapshot', stored);
+    }
   }
 }

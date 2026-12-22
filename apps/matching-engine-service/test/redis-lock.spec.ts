@@ -12,7 +12,7 @@ describe('RedisLockService', () => {
     lock = new RedisLockService();
   });
   afterAll(async () => {
-    await lock.onModuleDestroy();
+    await lock.onApplicationShutdown();
   });
   beforeEach(() => {
     key = `test-lock:${randomUUID()}`;

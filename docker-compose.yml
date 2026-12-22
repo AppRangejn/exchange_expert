@@ -29,6 +29,21 @@ services:
     ports:
       - '3001:3001'
 
+  # second instance, to try failover
+  matching-engine-2:
+    build: ./apps/matching-engine-service
+    env_file: ./apps/matching-engine-service/.env.example
+    environment:
+      DATABASE_HOST: exchange-db
+      REDIS_HOST: redis
+      INSTANCE_ID: engine-2
+      INSTANCE_URL: http://matching-engine-2:3001
+    restart: on-failure
+    depends_on:
+      - matching-engine-service
+    ports:
+      - '3011:3001'
+
   settlement-service:
     build: ./apps/settlement-service
     env_file: ./apps/settlement-service/.env.example

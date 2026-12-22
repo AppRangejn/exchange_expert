@@ -1,12 +1,13 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
 import { Order } from './entities/order.entity';
 import { OrderBookService } from './order-book.service';
 import { SubmitOrderDto } from './dto/submit-order.dto';
-import { matchOrder } from './matcher';
-import { OrdersGateway } from './gateway/orders.gateway';
+import { matchOrder, sortByPriceTimePriority } from './matcher';
+import { InstrumentOwnershipService } from '../locks/instrument-ownership.service';
+import { BookFeedService } from './book-feed.service';
 import { Trade } from './order-book.types';
 
 @Injectable()
@@ -14,11 +15,15 @@ export class OrdersService {
   constructor(
     @InjectRepository(Order) private readonly orders: Repository<Order>,
     private readonly orderBook: OrderBookService,
-    private readonly gateway: OrdersGateway,
+    private readonly feed: BookFeedService,
+    private readonly ownership: InstrumentOwnershipService,
   ) {}
 
   // one queue per instrument, tasks run one by one
   private readonly queues = new Map<string, Promise<unknown>>();
+
+  // newest order time per instrument, to keep arrival order strict
+  private readonly lastTimes = new Map<string, number>();
 
   private runExclusive<T>(instrument: string, task: () => Promise<T>): Promise<T> {
     // last task in line (or nothing if queue is empty)
@@ -34,7 +39,10 @@ export class OrdersService {
   }
 
   submitOrder(dto: SubmitOrderDto, ownerId: string): Promise<Trade[]> {
-    return this.runExclusive(dto.instrument, () => this.processOrder(dto, ownerId));
+    return this.runExclusive(dto.instrument, async () => {
+      await this.claim(dto.instrument);
+      return this.processOrder(dto, ownerId);
+    });
   }
 
   async cancelOrder(orderId: string, ownerId: string): Promise<void> {
@@ -44,7 +52,10 @@ export class OrdersService {
     if (!order) {
       throw new NotFoundException('Order not found');
     }
-    return this.runExclusive(order.instrument, () => this.processCancel(orderId, ownerId));
+    return this.runExclusive(order.instrument, async () => {
+      await this.claim(order.instrument);
+      return this.processCancel(order.instrument, orderId, ownerId);
+    });
   }
 
   async listOwn(ownerId: string): Promise<Order[]> {
@@ -52,7 +63,43 @@ export class OrdersService {
   }
 
   getDepth(instrument: string) {
-    return this.orderBook.depth(instrument);
+    return this.runExclusive(instrument, async () => {
+      await this.claim(instrument);
+      return this.orderBook.depth(instrument);
+    });
+  }
+
+  // makes sure this instance owns the instrument, loading the book on takeover
+  private claim(instrument: string): Promise<void> {
+    return this.ownership.claim(instrument, (epoch) => this.restoreBook(instrument, epoch));
+  }
+
+  private async restoreBook(instrument: string, epoch: number): Promise<void> {
+    const open = await this.orders.find({
+      where: { instrument, status: In(['open', 'partially_filled']) },
+    });
+    this.orderBook.restore(
+      instrument,
+      {
+        bids: sortByPriceTimePriority(open.filter((o) => o.side === 'buy'), 'buy'),
+        asks: sortByPriceTimePriority(open.filter((o) => o.side === 'sell'), 'sell'),
+      },
+      epoch * 1_000_000,
+    );
+    // connected clients see the jump in numbers and ask for a fresh snapshot
+    this.publishBook(instrument);
+    this.lastTimes.set(instrument, Math.max(0, ...open.map((o) => o.createdAt.getTime())));
+  }
+
+  private publishBook(instrument: string): void {
+    this.feed.publish(instrument, this.orderBook.depth(instrument));
+  }
+
+  // two orders in the same millisecond would have no order after a restore
+  private nextTime(instrument: string): Date {
+    const time = Math.max(Date.now(), (this.lastTimes.get(instrument) ?? 0) + 1);
+    this.lastTimes.set(instrument, time);
+    return new Date(time);
   }
 
   private async processOrder(dto: SubmitOrderDto, ownerId: string): Promise<Trade[]> {
@@ -65,24 +112,26 @@ export class OrdersService {
       quantity: dto.quantity.toFixed(8),
       remainingQuantity: dto.quantity.toFixed(8),
       status: 'open',
-      createdAt: new Date(),
+      createdAt: this.nextTime(dto.instrument),
     };
 
     // match against the current book
     const book = this.orderBook.snapshot(dto.instrument);
     const result = matchOrder(book, incoming);
 
-    // save the new order and every order it matched in one transaction
-    // (save() with an array is all or nothing)
-    await this.orders.save(
-      this.orders.create([
-        {
-          ...incoming,
-          remainingQuantity: result.restingOrder ? result.restingOrder.remainingQuantity : '0',
-          status: result.restingOrder ? result.restingOrder.status : 'filled',
-        },
-        ...result.updatedResting,
-      ]),
+    // save the new order and every order it matched in one transaction,
+    // which fails if another instance has taken the instrument
+    await this.ownership.write(dto.instrument, (orders) =>
+      orders.save(
+        orders.create([
+          {
+            ...incoming,
+            remainingQuantity: result.restingOrder ? result.restingOrder.remainingQuantity : '0',
+            status: result.restingOrder ? result.restingOrder.status : 'filled',
+          },
+          ...result.updatedResting,
+        ]),
+      ),
     );
 
     // update the book
@@ -90,13 +139,13 @@ export class OrdersService {
       bids: result.updatedBids,
       asks: result.updatedAsks,
     });
-    this.gateway.broadcastDepth(dto.instrument);
+    this.publishBook(dto.instrument);
 
     // TODO: publish result.trades to settlement-service (Redis Streams / Kafka)
     return result.trades;
   }
 
-  private async processCancel(orderId: string, ownerId: string): Promise<void> {
+  private async processCancel(instrument: string, orderId: string, ownerId: string): Promise<void> {
     // read the order again inside the queue: it could change while we waited
     const order = await this.orders.findOne({ where: { id: orderId, ownerId } });
     if (!order) {
@@ -108,9 +157,9 @@ export class OrdersService {
 
     order.status = 'cancelled';
     order.remainingQuantity = '0';
-    await this.orders.save(order);
+    await this.ownership.write(instrument, (orders) => orders.save(order));
     if (this.orderBook.removeOrder(order.instrument, orderId)) {
-      this.gateway.broadcastDepth(order.instrument);
+      this.publishBook(order.instrument);
     }
   }
 }

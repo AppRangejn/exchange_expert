@@ -1,4 +1,4 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, OnApplicationShutdown } from '@nestjs/common';
 import Redis from 'ioredis';
 
 // Lua scripts run inside Redis as one step: nobody can slip in
@@ -18,10 +18,10 @@ return 0`;
 /**
  * Розподілене блокування "власник інструмента" на базі Redis.
  *
- * Поки що не підключений до OrdersService.
+ * Used by InstrumentOwnershipService.
  */
 @Injectable()
-export class RedisLockService implements OnModuleDestroy {
+export class RedisLockService implements OnApplicationShutdown {
   private client: Redis;
 
   constructor() {
@@ -35,6 +35,10 @@ export class RedisLockService implements OnModuleDestroy {
   async acquire(key: string, ownerId: string, ttlMs: number): Promise<boolean> {
     const result = await this.client.set(key, ownerId, 'PX', ttlMs, 'NX');
     return result === 'OK';
+  }
+
+  async get(key: string): Promise<string | null> {
+    return this.client.get(key);
   }
 
   // false means the key is not ours anymore
@@ -86,7 +90,7 @@ export class RedisLockService implements OnModuleDestroy {
     return stop;
   }
 
-  async onModuleDestroy() {
+  async onApplicationShutdown() {
     // quit() waits for an answer, which never comes if Redis is down
     if (this.client.status === 'ready') {
       await this.client.quit();

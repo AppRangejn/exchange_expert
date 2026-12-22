@@ -1,0 +1,120 @@
+import { Injectable, Logger, OnModuleDestroy, ServiceUnavailableException } from '@nestjs/common';
+import { randomUUID } from 'crypto';
+import { DataSource, Repository } from 'typeorm';
+import { InstrumentOwner } from '../orders/entities/instrument-owner.entity';
+import { Order } from '../orders/entities/order.entity';
+import { NotOwnerException } from './not-owner.exception';
+import { RedisLockService } from './redis-lock.service';
+
+export type Takeover = (epoch: number) => Promise<void>;
+
+interface Ownership {
+  epoch: number;
+  stop: () => void;
+}
+
+/**
+ * "Only one instance works with an instrument".
+ * Redis says who the owner is; the epoch in Postgres makes sure that an old
+ * owner, which does not know yet that it lost the key, cannot write anything.
+ */
+@Injectable()
+export class InstrumentOwnershipService implements OnModuleDestroy {
+  private readonly logger = new Logger(InstrumentOwnershipService.name);
+  private readonly owned = new Map<string, Ownership>();
+  private readonly ttlMs = Number(process.env.OWNER_TTL_MS ?? 10_000);
+  // address other instances use to reach us + a part unique for this process
+  private readonly id = `${
+    process.env.INSTANCE_URL ?? `http://localhost:${process.env.PORT ?? 3001}`
+  }|${randomUUID()}`;
+
+  constructor(
+    private readonly lock: RedisLockService,
+    private readonly dataSource: DataSource,
+  ) {}
+
+  // Returns if the instrument is ours, throws NotOwnerException if it is not.
+  // Must not run twice at once for one instrument (the caller queues it).
+  async claim(instrument: string, onTakeover: Takeover): Promise<void> {
+    if (this.owned.has(instrument)) return;
+
+    const key = this.key(instrument);
+    if (!(await this.lock.acquire(key, this.id, this.ttlMs))) {
+      const holder = await this.lock.get(key);
+      if (!holder) throw new ServiceUnavailableException('Owner is changing, try again');
+      throw new NotOwnerException(holder.split('|')[0]);
+    }
+
+    let lost = false;
+    const stop = this.lock.keepAlive(key, this.id, this.ttlMs, () => {
+      lost = true;
+      this.owned.delete(instrument);
+      this.logger.warn(`Lost ownership of ${instrument}`);
+    });
+    try {
+      const epoch = await this.nextEpoch(instrument);
+      await onTakeover(epoch);
+      if (lost) throw new ServiceUnavailableException('Ownership lost, try again');
+      this.owned.set(instrument, { epoch, stop });
+      this.logger.log(`Took ownership of ${instrument}, epoch ${epoch}`);
+    } catch (err) {
+      stop();
+      await this.lock.release(key, this.id);
+      throw err;
+    }
+  }
+
+  // Runs the write in a transaction, only if nobody took over after us.
+  async write<T>(instrument: string, work: (orders: Repository<Order>) => Promise<T>): Promise<T> {
+    const mine = this.owned.get(instrument);
+    if (!mine) throw new ServiceUnavailableException('Ownership lost, try again');
+
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        // the row lock makes a new owner wait until we commit
+        const row = await manager.getRepository(InstrumentOwner).findOne({
+          where: { instrument },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (row?.epoch !== mine.epoch) {
+          throw new ServiceUnavailableException('Ownership lost, try again');
+        }
+        return work(manager.getRepository(Order));
+      });
+    } catch (err) {
+      // we do not know what reached the db: give the instrument up,
+      // the next claim loads the book from the db again
+      mine.stop();
+      this.owned.delete(instrument);
+      await this.lock.release(this.key(instrument), this.id).catch(() => undefined);
+      throw err;
+    }
+  }
+
+  // on normal shutdown give the keys back, so nobody waits for the TTL
+  async onModuleDestroy() {
+    for (const [instrument, { stop }] of this.owned) {
+      stop();
+      await this.lock.release(this.key(instrument), this.id).catch(() => undefined);
+    }
+    this.owned.clear();
+  }
+
+  private key(instrument: string) {
+    return `owner:${instrument}`;
+  }
+
+  private nextEpoch(instrument: string): Promise<number> {
+    return this.dataSource.transaction(async (manager) => {
+      const owners = manager.getRepository(InstrumentOwner);
+      await owners.createQueryBuilder().insert().values({ instrument, epoch: 0 }).orIgnore().execute();
+      const row = await owners.findOneOrFail({
+        where: { instrument },
+        lock: { mode: 'pessimistic_write' },
+      });
+      row.epoch += 1;
+      await owners.save(row);
+      return row.epoch;
+    });
+  }
+}

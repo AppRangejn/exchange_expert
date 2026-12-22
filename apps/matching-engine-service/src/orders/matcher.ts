@@ -88,7 +88,7 @@ function insertByPriceTimePriority(list: Order[], order: Order): Order[] {
   return sortByPriceTimePriority([...list, order], order.side);
 }
 
-function sortByPriceTimePriority(list: Order[], side: Order['side']): Order[] {
+export function sortByPriceTimePriority(list: Order[], side: Order['side']): Order[] {
   const result = [...list];
   result.sort((a, b) => {
     const priceDiff =

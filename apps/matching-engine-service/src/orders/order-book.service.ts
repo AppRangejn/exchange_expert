@@ -43,6 +43,13 @@ export class OrderBookService {
     this.bumpSeq(instrument);
   }
 
+  // book loaded from the db by a new owner; seqStart is far ahead of the old
+  // owner's numbers, so clients see a gap and ask for a fresh snapshot
+  restore(instrument: string, book: BookSnapshot, seqStart: number): void {
+    this.books.set(instrument, book);
+    this.seqs.set(instrument, seqStart);
+  }
+
   removeOrder(instrument: string, orderId: string): boolean {
     const book = this.getOrInit(instrument);
     const bidsLen = book.bids.length;

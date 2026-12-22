@@ -1,11 +1,12 @@
 import { Repository } from 'typeorm';
 import { Order } from '../src/orders/entities/order.entity';
-import { OrdersGateway } from '../src/orders/gateway/orders.gateway';
+import { InstrumentOwnershipService } from '../src/locks/instrument-ownership.service';
+import { BookFeedService } from '../src/orders/book-feed.service';
 import { OrderBookService } from '../src/orders/order-book.service';
 import { BookDepth } from '../src/orders/order-book.types';
 import { OrdersService } from '../src/orders/orders.service';
 
-// fake db and fake gateway: the gateway remembers every book it "sent"
+// fake db and fake feed: the feed remembers every published book
 function createService() {
   const rows = new Map<string, Order>();
   const fakeRepo = {
@@ -21,13 +22,17 @@ function createService() {
 
   const orderBook = new OrderBookService();
   const sent: BookDepth[] = [];
-  const fakeGateway = {
-    broadcastDepth: (instrument: string) => sent.push(orderBook.depth(instrument)),
+  const fakeFeed = {
+    publish: (_: string, depth: BookDepth) => sent.push(depth),
   };
   const service = new OrdersService(
     fakeRepo as unknown as Repository<Order>,
     orderBook,
-    fakeGateway as unknown as OrdersGateway,
+    fakeFeed as unknown as BookFeedService,
+    {
+      claim: async () => undefined,
+      write: (_: string, work: (repo: unknown) => unknown) => work(fakeRepo),
+    } as unknown as InstrumentOwnershipService,
   );
   return { service, orderBook, sent, rows };
 }

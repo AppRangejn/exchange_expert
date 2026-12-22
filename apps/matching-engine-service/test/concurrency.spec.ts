@@ -2,7 +2,8 @@ import { Repository } from 'typeorm';
 import { Order } from '../src/orders/entities/order.entity';
 import { OrdersService } from '../src/orders/orders.service';
 import { OrderBookService } from '../src/orders/order-book.service';
-import { OrdersGateway } from '../src/orders/gateway/orders.gateway';
+import { BookFeedService } from '../src/orders/book-feed.service';
+import { InstrumentOwnershipService } from '../src/locks/instrument-ownership.service';
 
 // fake db, save is slow on purpose so two requests can overlap
 function createService() {
@@ -18,7 +19,11 @@ function createService() {
   const service = new OrdersService(
     fakeRepo as unknown as Repository<Order>,
     orderBook,
-    { broadcastDepth: jest.fn() } as unknown as OrdersGateway,
+    { publish: jest.fn() } as unknown as BookFeedService,
+    {
+      claim: async () => undefined,
+      write: (_: string, work: (repo: unknown) => unknown) => work(fakeRepo),
+    } as unknown as InstrumentOwnershipService,
   );
   return { service, orderBook };
 }

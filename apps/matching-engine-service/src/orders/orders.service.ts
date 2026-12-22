@@ -8,7 +8,7 @@ import { SubmitOrderDto } from './dto/submit-order.dto';
 import { matchOrder, sortByPriceTimePriority } from './matcher';
 import { InstrumentOwnershipService } from '../locks/instrument-ownership.service';
 import { BookFeedService } from './book-feed.service';
-import { Trade } from './order-book.types';
+import { PublicTrade } from './order-book.types';
 
 @Injectable()
 export class OrdersService {
@@ -38,7 +38,7 @@ export class OrdersService {
     return result;
   }
 
-  submitOrder(dto: SubmitOrderDto, ownerId: string): Promise<Trade[]> {
+  submitOrder(dto: SubmitOrderDto, ownerId: string): Promise<PublicTrade[]> {
     return this.runExclusive(dto.instrument, async () => {
       await this.claim(dto.instrument);
       return this.processOrder(dto, ownerId);
@@ -102,7 +102,7 @@ export class OrdersService {
     return new Date(time);
   }
 
-  private async processOrder(dto: SubmitOrderDto, ownerId: string): Promise<Trade[]> {
+  private async processOrder(dto: SubmitOrderDto, ownerId: string): Promise<PublicTrade[]> {
     const incoming: Order = {
       id: randomUUID(),
       ownerId,
@@ -146,7 +146,14 @@ export class OrdersService {
     this.publishBook(dto.instrument);
 
     // the saved trades are sent to the queue by TradePublisherService
-    return result.trades;
+    // the client must not learn who was on the other side
+    return result.trades.map(({ id, instrument, price, quantity, executedAt }) => ({
+      id,
+      instrument,
+      price,
+      quantity,
+      executedAt,
+    }));
   }
 
   private async processCancel(instrument: string, orderId: string, ownerId: string): Promise<void> {

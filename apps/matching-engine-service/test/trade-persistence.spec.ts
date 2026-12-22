@@ -46,6 +46,21 @@ describe('trades are saved', () => {
     });
   });
 
+  it('does not tell the client who the other side is', async () => {
+    const { service } = createService();
+
+    await service.submitOrder(order('sell', 1), 'alice');
+    const [answer] = await service.submitOrder(order('buy', 1), 'bob');
+
+    expect(Object.keys(answer).sort()).toEqual([
+      'executedAt',
+      'id',
+      'instrument',
+      'price',
+      'quantity',
+    ]);
+  });
+
   it('writes nothing when there is no match', async () => {
     const { service, trades } = createService();
 

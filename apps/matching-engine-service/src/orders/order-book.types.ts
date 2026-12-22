@@ -12,6 +12,9 @@ export interface Trade {
   executedAt: Date;
 }
 
+// what the person who sent the order gets back
+export type PublicTrade = Pick<Trade, 'id' | 'instrument' | 'price' | 'quantity' | 'executedAt'>;
+
 export interface BookSnapshot {
   bids: Order[]; // сортовані: ціна спадає, за рівної ціни — час зростає
   asks: Order[]; // сортовані: ціна зростає, за рівної ціни — час зростає

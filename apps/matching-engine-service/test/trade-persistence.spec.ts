@@ -14,7 +14,7 @@ function createService() {
   const service = new OrdersService(
     orders as unknown as Repository<Order>,
     new OrderBookService(),
-    { publish: jest.fn() } as unknown as BookFeedService,
+    { publish: jest.fn(), publishTrades: jest.fn() } as unknown as BookFeedService,
     {
       claim: async () => undefined,
       write: (_: string, work: (o: unknown, t: unknown) => unknown) => work(orders, trades),

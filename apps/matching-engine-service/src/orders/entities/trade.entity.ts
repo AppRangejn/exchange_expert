@@ -3,6 +3,7 @@ import { Trade } from '../order-book.types';
 
 // one row per deal; written together with the orders it changed
 @Entity('trades')
+@Index(['instrument', 'executedAt']) // the list of recent trades
 export class TradeRecord implements Trade {
   // made by the matcher, settlement uses it to never pay twice
   @PrimaryColumn('uuid')

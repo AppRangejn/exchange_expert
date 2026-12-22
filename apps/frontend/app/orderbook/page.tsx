@@ -14,10 +14,29 @@ interface BookState {
   asks: Level[];
 }
 
+interface Trade {
+  id: string;
+  price: string;
+  quantity: string;
+  executedAt: string;
+}
+
 const INSTRUMENT = 'ABC';
+const SHOWN_TRADES = 20;
+
+// the history and live trades may overlap, so merge by id, newest first
+function mergeTrades(old: Trade[] | null, incoming: Trade[]): Trade[] {
+  const byId = new Map([...(old ?? []), ...incoming].map((t) => [t.id, t]));
+  return [...byId.values()]
+    .sort((a, b) => b.executedAt.localeCompare(a.executedAt))
+    .slice(0, SHOWN_TRADES);
+}
 
 export default function OrderBookPage() {
-  const [book, setBook] = useState<BookState>({ seq: 0, bids: [], asks: [] });
+  // null = still loading
+  const [book, setBook] = useState<BookState | null>(null);
+  const [trades, setTrades] = useState<Trade[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<'connecting' | 'live' | 'stale' | 'reconnecting'>(
     'connecting',
   );
@@ -30,6 +49,7 @@ export default function OrderBookPage() {
     let lastSeq: number | null = null;
 
     socket.on('connect', () => {
+      setError(null);
       socket.emit('subscribe', INSTRUMENT);
     });
     // always accepted: after a server restart the numbering starts over
@@ -50,6 +70,12 @@ export default function OrderBookPage() {
       lastSeq = data.seq;
       setBook(data);
     });
+    socket.on('trades', (data: Trade[]) => setTrades((old) => mergeTrades(old, data)));
+    socket.on('trade', (data: Trade) => setTrades((old) => mergeTrades(old, [data])));
+    socket.on('connect_error', () => {
+      setStatus('reconnecting');
+      setError('Немає зв’язку з сервером, пробуємо ще');
+    });
     socket.on('disconnect', () => {
       lastSeq = null;
       setStatus('reconnecting');
@@ -65,32 +91,52 @@ export default function OrderBookPage() {
     };
   }, []);
 
+  function levels(title: string, rows: Level[]) {
+    return (
+      <div>
+        <h3>{title}</h3>
+        {rows.length === 0 ? (
+          <p>Порожньо</p>
+        ) : (
+          <ul>
+            {rows.map((l) => (
+              <li key={l.price}>
+                {l.price} × {l.quantity}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
+
   return (
     <main style={{ maxWidth: 480, margin: '60px auto' }}>
       <h1>Order Book — {INSTRUMENT}</h1>
       <p>Статус з&apos;єднання: {status}</p>
-      <div style={{ display: 'flex', gap: 32 }}>
-        <div>
-          <h3>Bids</h3>
-          <ul>
-            {book.bids.map((l, i) => (
-              <li key={i}>
-                {l.price} × {l.quantity}
-              </li>
-            ))}
-          </ul>
+      {error && <p>{error}</p>}
+      {book === null ? (
+        <p>Завантаження книги…</p>
+      ) : (
+        <div style={{ display: 'flex', gap: 32 }}>
+          {levels('Bids (купують)', book.bids)}
+          {levels('Asks (продають)', book.asks)}
         </div>
-        <div>
-          <h3>Asks</h3>
-          <ul>
-            {book.asks.map((l, i) => (
-              <li key={i}>
-                {l.price} × {l.quantity}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
+      )}
+      <h3>Останні угоди</h3>
+      {trades === null ? (
+        <p>Завантаження угод…</p>
+      ) : trades.length === 0 ? (
+        <p>Угод ще не було</p>
+      ) : (
+        <ul>
+          {trades.map((t) => (
+            <li key={t.id}>
+              {new Date(t.executedAt).toLocaleTimeString('uk-UA')}: {Number(t.quantity)} по {t.price}
+            </li>
+          ))}
+        </ul>
+      )}
     </main>
   );
 }

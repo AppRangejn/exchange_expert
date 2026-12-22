@@ -10,9 +10,10 @@ import { TradePublisherService } from './trade-publisher.service';
 import { RedisLockService } from '../locks/redis-lock.service';
 import { InstrumentOwnershipService } from '../locks/instrument-ownership.service';
 import { InstrumentOwner } from './entities/instrument-owner.entity';
+import { TradeRecord } from './entities/trade.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Order, InstrumentOwner])],
+  imports: [TypeOrmModule.forFeature([Order, InstrumentOwner, TradeRecord])],
   controllers: [OrdersController],
   providers: [
     OrdersService,

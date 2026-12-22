@@ -1,8 +1,9 @@
 import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
 import Redis from 'ioredis';
-import { BookDepth } from './order-book.types';
+import { BookDepth, PublicTrade } from './order-book.types';
 
 const CHANNEL = 'book-feed';
+const TRADES_CHANNEL = 'trade-feed';
 
 // store and announce as one step, and never let an older book replace a newer one
 const PUBLISH_SCRIPT = `
@@ -38,17 +39,34 @@ export class BookFeedService implements OnApplicationShutdown {
       .catch((err: Error) => this.logger.warn(`Cannot publish ${instrument}: ${err.message}`));
   }
 
+  // new deals for the live list; nothing is stored, the db has the history
+  publishTrades(instrument: string, trades: PublicTrade[]): void {
+    this.client
+      .publish(TRADES_CHANNEL, JSON.stringify({ instrument, trades }))
+      .catch((err: Error) => this.logger.warn(`Cannot publish trades: ${err.message}`));
+  }
+
   async latest(instrument: string): Promise<BookDepth | null> {
     const value = await this.client.get(`book:${instrument}`);
     return value ? (JSON.parse(value) as BookDepth) : null;
   }
 
   async onBook(listener: (instrument: string, depth: BookDepth) => void): Promise<void> {
-    this.subscriber.on('message', (_channel, message) => {
-      const { instrument, depth } = JSON.parse(message);
-      listener(instrument, depth);
+    await this.listen(CHANNEL, ({ instrument, depth }) => listener(instrument, depth));
+  }
+
+  async onTrades(listener: (instrument: string, trades: PublicTrade[]) => void): Promise<void> {
+    await this.listen(TRADES_CHANNEL, ({ instrument, trades }) => listener(instrument, trades));
+  }
+
+  private async listen(
+    channel: string,
+    handle: (message: { instrument: string; depth: BookDepth; trades: PublicTrade[] }) => void,
+  ): Promise<void> {
+    this.subscriber.on('message', (from, message) => {
+      if (from === channel) handle(JSON.parse(message));
     });
-    await this.subscriber.subscribe(CHANNEL);
+    await this.subscriber.subscribe(channel);
   }
 
   onApplicationShutdown() {

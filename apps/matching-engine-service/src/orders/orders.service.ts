@@ -147,14 +147,18 @@ export class OrdersService {
     this.publishBook(dto.instrument);
 
     // the saved trades are sent to the queue by TradePublisherService
-    // the client must not learn who was on the other side
-    return result.trades.map(({ id, instrument, price, quantity, executedAt }) => ({
+    // neither the client nor the public feed learns who traded
+    const trades = result.trades.map(({ id, instrument, price, quantity, executedAt }) => ({
       id,
       instrument,
       price,
       quantity,
       executedAt,
     }));
+    if (trades.length > 0) {
+      this.feed.publishTrades(dto.instrument, trades);
+    }
+    return trades;
   }
 
   private async processCancel(instrument: string, orderId: string, ownerId: string): Promise<void> {

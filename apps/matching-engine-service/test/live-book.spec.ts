@@ -24,6 +24,7 @@ function createService() {
   const sent: BookDepth[] = [];
   const fakeFeed = {
     publish: (_: string, depth: BookDepth) => sent.push(depth),
+    publishTrades: jest.fn(),
   };
   const service = new OrdersService(
     fakeRepo as unknown as Repository<Order>,

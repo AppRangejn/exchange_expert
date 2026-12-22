@@ -26,7 +26,8 @@ export class OrdersGateway implements OnGatewayConnection {
   @SubscribeMessage('subscribe')
   subscribe(client: Socket, instrument: string) {
     client.join(instrument);
-    client.emit('book', this.orderBook.depth(instrument));
+    // full picture on request; later changes arrive as 'book'
+    client.emit('snapshot', this.orderBook.depth(instrument));
   }
 
   broadcastDepth(instrument: string) {

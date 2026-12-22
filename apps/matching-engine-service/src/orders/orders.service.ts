@@ -6,6 +6,7 @@ import { Order } from './entities/order.entity';
 import { OrderBookService } from './order-book.service';
 import { SubmitOrderDto } from './dto/submit-order.dto';
 import { matchOrder } from './matcher';
+import { OrdersGateway } from './gateway/orders.gateway';
 import { Trade } from './order-book.types';
 
 @Injectable()
@@ -13,6 +14,7 @@ export class OrdersService {
   constructor(
     @InjectRepository(Order) private readonly orders: Repository<Order>,
     private readonly orderBook: OrderBookService,
+    private readonly gateway: OrdersGateway,
   ) {}
 
   // one queue per instrument, tasks run one by one
@@ -88,6 +90,7 @@ export class OrdersService {
       bids: result.updatedBids,
       asks: result.updatedAsks,
     });
+    this.gateway.broadcastDepth(dto.instrument);
 
     // TODO: publish result.trades to settlement-service (Redis Streams / Kafka)
     return result.trades;
@@ -106,6 +109,8 @@ export class OrdersService {
     order.status = 'cancelled';
     order.remainingQuantity = '0';
     await this.orders.save(order);
-    this.orderBook.removeOrder(order.instrument, orderId);
+    if (this.orderBook.removeOrder(order.instrument, orderId)) {
+      this.gateway.broadcastDepth(order.instrument);
+    }
   }
 }

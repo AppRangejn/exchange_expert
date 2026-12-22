@@ -9,6 +9,7 @@ interface Level {
 }
 
 interface BookState {
+  seq: number;
   bids: Level[];
   asks: Level[];
 }
@@ -16,8 +17,8 @@ interface BookState {
 const INSTRUMENT = 'ABC';
 
 export default function OrderBookPage() {
-  const [book, setBook] = useState<BookState>({ bids: [], asks: [] });
-  const [status, setStatus] = useState<'connecting' | 'live' | 'disconnected'>(
+  const [book, setBook] = useState<BookState>({ seq: 0, bids: [], asks: [] });
+  const [status, setStatus] = useState<'connecting' | 'live' | 'stale' | 'reconnecting'>(
     'connecting',
   );
 
@@ -25,12 +26,34 @@ export default function OrderBookPage() {
     const wsUrl = process.env.NEXT_PUBLIC_WS_URL ?? 'ws://localhost:3001';
     const socket: Socket = io(wsUrl, { transports: ['websocket'] });
 
+    // number of the last applied update, null while waiting for a full snapshot
+    let lastSeq: number | null = null;
+
     socket.on('connect', () => {
-      setStatus('live');
       socket.emit('subscribe', INSTRUMENT);
     });
-    socket.on('book', (data: BookState) => setBook(data));
-    socket.on('disconnect', () => setStatus('disconnected'));
+    // always accepted: after a server restart the numbering starts over
+    socket.on('snapshot', (data: BookState) => {
+      lastSeq = data.seq;
+      setBook(data);
+      setStatus('live');
+    });
+    socket.on('book', (data: BookState) => {
+      if (lastSeq === null || data.seq <= lastSeq) return; // old or not needed yet
+      if (data.seq !== lastSeq + 1) {
+        // we missed something: ask for the full book again
+        lastSeq = null;
+        setStatus('stale');
+        socket.emit('subscribe', INSTRUMENT);
+        return;
+      }
+      lastSeq = data.seq;
+      setBook(data);
+    });
+    socket.on('disconnect', () => {
+      lastSeq = null;
+      setStatus('reconnecting');
+    });
 
     return () => {
       socket.disconnect();
@@ -40,7 +63,7 @@ export default function OrderBookPage() {
   return (
     <main style={{ maxWidth: 480, margin: '60px auto' }}>
       <h1>Order Book — {INSTRUMENT}</h1>
-      <p>Статус з'єднання: {status}</p>
+      <p>Статус з&apos;єднання: {status}</p>
       <div style={{ display: 'flex', gap: 32 }}>
         <div>
           <h3>Bids</h3>

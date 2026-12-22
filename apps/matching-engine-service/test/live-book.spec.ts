@@ -1,0 +1,62 @@
+import { Repository } from 'typeorm';
+import { Order } from '../src/orders/entities/order.entity';
+import { OrdersGateway } from '../src/orders/gateway/orders.gateway';
+import { OrderBookService } from '../src/orders/order-book.service';
+import { BookDepth } from '../src/orders/order-book.types';
+import { OrdersService } from '../src/orders/orders.service';
+
+// fake db and fake gateway: the gateway remembers every book it "sent"
+function createService() {
+  const rows = new Map<string, Order>();
+  const fakeRepo = {
+    create: (data: Order[]) => data,
+    save: async (data: Order | Order[]) => {
+      for (const order of Array.isArray(data) ? data : [data]) {
+        rows.set(order.id, { ...order });
+      }
+      return data;
+    },
+    findOne: async ({ where }: { where: Partial<Order> }) => rows.get(where.id as string) ?? null,
+  };
+
+  const orderBook = new OrderBookService();
+  const sent: BookDepth[] = [];
+  const fakeGateway = {
+    broadcastDepth: (instrument: string) => sent.push(orderBook.depth(instrument)),
+  };
+  const service = new OrdersService(
+    fakeRepo as unknown as Repository<Order>,
+    orderBook,
+    fakeGateway as unknown as OrdersGateway,
+  );
+  return { service, orderBook, sent, rows };
+}
+
+const order = (side: 'buy' | 'sell', quantity: number) => ({
+  instrument: 'ABC',
+  side,
+  price: 100,
+  quantity,
+});
+
+describe('live order book', () => {
+  it('sends the book after every change with the next number', async () => {
+    const { service, sent, rows } = createService();
+
+    await service.submitOrder(order('sell', 1), 'alice');
+    await service.cancelOrder([...rows.keys()][0], 'alice');
+
+    expect(sent.map((book) => book.seq)).toEqual([1, 2]);
+    expect(sent[1].asks).toEqual([]);
+  });
+
+  it('sums quantity per price and hides order owners', async () => {
+    const { service, orderBook } = createService();
+
+    await service.submitOrder(order('sell', 3), 'alice');
+    await service.submitOrder(order('sell', 2), 'bob');
+    await service.submitOrder(order('buy', 1), 'carol');
+
+    expect(orderBook.depth('ABC').asks).toEqual([{ price: '100.00', quantity: '4.00000000' }]);
+  });
+});

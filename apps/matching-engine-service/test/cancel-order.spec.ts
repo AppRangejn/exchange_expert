@@ -3,6 +3,7 @@ import { Repository } from 'typeorm';
 import { Order } from '../src/orders/entities/order.entity';
 import { OrdersService } from '../src/orders/orders.service';
 import { OrderBookService } from '../src/orders/order-book.service';
+import { OrdersGateway } from '../src/orders/gateway/orders.gateway';
 
 // fake db
 function createService() {
@@ -26,6 +27,7 @@ function createService() {
   const service = new OrdersService(
     fakeRepo as unknown as Repository<Order>,
     new OrderBookService(),
+    { broadcastDepth: jest.fn() } as unknown as OrdersGateway,
   );
   return { service, fakeRepo, aliceOrder };
 }

@@ -22,3 +22,15 @@ export interface MatchResult {
   updatedAsks: Order[];
   updatedResting: Order[]; // resting orders changed by this match, incl. fully filled
 }
+
+// what the public sees: one row per price, no orders and no owners
+export interface DepthLevel {
+  price: string;
+  quantity: string;
+}
+
+export interface BookDepth {
+  seq: number; // grows by 1 on every change of this instrument's book
+  bids: DepthLevel[];
+  asks: DepthLevel[];
+}

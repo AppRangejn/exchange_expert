@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
@@ -70,13 +70,17 @@ export class OrdersService {
     const book = this.orderBook.snapshot(dto.instrument);
     const result = matchOrder(book, incoming);
 
-    // save the order in db
+    // save the new order and every order it matched in one transaction
+    // (save() with an array is all or nothing)
     await this.orders.save(
-      this.orders.create({
-        ...incoming,
-        remainingQuantity: result.restingOrder ? result.restingOrder.remainingQuantity : '0',
-        status: result.restingOrder ? result.restingOrder.status : 'filled',
-      }),
+      this.orders.create([
+        {
+          ...incoming,
+          remainingQuantity: result.restingOrder ? result.restingOrder.remainingQuantity : '0',
+          status: result.restingOrder ? result.restingOrder.status : 'filled',
+        },
+        ...result.updatedResting,
+      ]),
     );
 
     // update the book
@@ -94,6 +98,9 @@ export class OrdersService {
     const order = await this.orders.findOne({ where: { id: orderId, ownerId } });
     if (!order) {
       throw new NotFoundException('Order not found');
+    }
+    if (order.status === 'filled' || order.status === 'cancelled') {
+      throw new ConflictException(`Order is already ${order.status}`);
     }
 
     order.status = 'cancelled';

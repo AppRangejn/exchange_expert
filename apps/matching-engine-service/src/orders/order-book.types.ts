@@ -20,4 +20,5 @@ export interface MatchResult {
   restingOrder: Order | null; // залишок заявки, що лягає в книгу (якщо є)
   updatedBids: Order[];
   updatedAsks: Order[];
+  updatedResting: Order[]; // resting orders changed by this match, incl. fully filled
 }

@@ -17,6 +17,7 @@ export function matchOrder(book: BookSnapshot, incoming: Order): MatchResult {
   // знімок книги.
   const opposite = sortByPriceTimePriority(rawOpposite, oppositeSide);
   const remainingOpposite: Order[] = [];
+  const updatedResting: Order[] = [];
 
   let remainingQty = Number(incoming.remainingQuantity);
 
@@ -46,14 +47,17 @@ export function matchOrder(book: BookSnapshot, incoming: Order): MatchResult {
         (Number(resting.remainingQuantity) - tradeQty).toFixed(8),
       );
 
+      const updated: Order = {
+        ...resting,
+        remainingQuantity: restingRemainder.toFixed(8),
+        status: restingRemainder > 0 ? 'partially_filled' : 'filled',
+      };
+      updatedResting.push(updated);
+
+      // a fully filled order does not go back to the book
       if (restingRemainder > 0) {
-        remainingOpposite.push({
-          ...resting,
-          remainingQuantity: restingRemainder.toFixed(8),
-          status: 'partially_filled',
-        });
+        remainingOpposite.push(updated);
       }
-      // якщо restingRemainder === 0 — заявка повністю виконана, у книгу не повертається
     } else {
       remainingOpposite.push(resting);
     }
@@ -74,6 +78,7 @@ export function matchOrder(book: BookSnapshot, incoming: Order): MatchResult {
   return {
     trades,
     restingOrder,
+    updatedResting,
     updatedBids: incoming.side === 'buy' ? updatedSame : remainingOpposite,
     updatedAsks: incoming.side === 'buy' ? remainingOpposite : updatedSame,
   };

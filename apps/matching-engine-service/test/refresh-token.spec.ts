@@ -12,6 +12,7 @@ function fakeUsers() {
     findOne: async ({ where }: { where: Partial<User> }) => (matches(where) ? { ...user } : null),
     create: (data: Partial<User>) => ({ id: 'user-1', ...data }),
     save: async (data: User) => (user = { ...data }),
+    insert: async (data: User) => (user = { ...data }),
     update: async (where: Partial<User>, patch: Partial<User>) => {
       if (!user || !matches(where)) return { affected: 0 };
       user = { ...user, ...patch };
@@ -19,6 +20,9 @@ function fakeUsers() {
     },
   } as unknown as Repository<User>;
 }
+
+process.env.JWT_ACCESS_SECRET = 'test-access';
+process.env.JWT_REFRESH_SECRET = 'test-refresh';
 
 describe('refresh token', () => {
   const account = { email: 'alice@example.com', password: 'password123' };

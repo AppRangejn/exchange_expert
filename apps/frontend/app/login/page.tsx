@@ -62,7 +62,15 @@ export default function LoginPage() {
             <button type="submit" className="grow" disabled={loading}>
               Увійти
             </button>
-            <button type="button" className="grow" disabled={loading} onClick={() => send('register')}>
+            <button
+              type="button"
+              className="grow"
+              disabled={loading}
+              onClick={(e) => {
+                // the same check of the fields as for "submit"
+                if (e.currentTarget.form?.reportValidity()) send('register');
+              }}
+            >
               Зареєструватись
             </button>
             <button type="button" onClick={logout}>

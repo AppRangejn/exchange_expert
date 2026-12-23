@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
+import { TICKERS } from '@/lib/instruments';
 
 interface Level {
   price: string;
@@ -21,7 +22,7 @@ interface Trade {
   executedAt: string;
 }
 
-const DEFAULT_INSTRUMENT = 'ABC';
+const DEFAULT_INSTRUMENT = TICKERS[0];
 // the same rule as in the engine
 const INSTRUMENT_PATTERN = /^[A-Z0-9]{1,12}$/;
 const SHOWN_TRADES = 20;
@@ -39,6 +40,12 @@ export default function OrderBookPage() {
   const [typed, setTyped] = useState(DEFAULT_INSTRUMENT);
   const [inputError, setInputError] = useState<string | null>(null);
 
+  function pick(name: string) {
+    setInputError(null);
+    setTyped(name);
+    setInstrument(name);
+  }
+
   function show(e: React.FormEvent) {
     e.preventDefault();
     const name = typed.trim().toUpperCase();
@@ -46,9 +53,7 @@ export default function OrderBookPage() {
       setInputError('Лише латинські літери й цифри, до 12 символів');
       return;
     }
-    setInputError(null);
-    setTyped(name);
-    setInstrument(name);
+    pick(name);
   }
 
   return (
@@ -57,6 +62,11 @@ export default function OrderBookPage() {
       <form className="card row" onSubmit={show}>
         <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Інструмент" />
         <button type="submit">Показати</button>
+        {TICKERS.map((t) => (
+          <button key={t} type="button" aria-pressed={t === instrument} onClick={() => pick(t)}>
+            {t}
+          </button>
+        ))}
       </form>
       {inputError && <p className="message error">{inputError}</p>}
       {/* a new key = a new component: nothing is left from the previous instrument */}

@@ -105,6 +105,12 @@ button[type='submit'] {
   border-color: #2457c5;
 }
 
+/* the chosen ticker */
+button[aria-pressed='true'] {
+  background: #e3ebfb;
+  border-color: #2457c5;
+}
+
 button:disabled {
   opacity: 0.6;
   cursor: default;

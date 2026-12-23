@@ -1,9 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import { TICKERS } from '@/lib/instruments';
 
 export default function OrdersPage() {
-  const [instrument, setInstrument] = useState('ABC');
+  const [instrument, setInstrument] = useState(TICKERS[0]);
   const [side, setSide] = useState<'buy' | 'sell'>('buy');
   const [price, setPrice] = useState('');
   const [quantity, setQuantity] = useState('');
@@ -42,6 +43,18 @@ export default function OrdersPage() {
             Інструмент
             <input value={instrument} onChange={(e) => setInstrument(e.target.value)} />
           </label>
+          <div className="row">
+            {TICKERS.map((t) => (
+              <button
+                key={t}
+                type="button"
+                aria-pressed={t === instrument}
+                onClick={() => setInstrument(t)}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
           <label>
             Напрям
             <select value={side} onChange={(e) => setSide(e.target.value as 'buy' | 'sell')}>

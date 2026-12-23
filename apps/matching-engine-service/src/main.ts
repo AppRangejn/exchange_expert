@@ -1,15 +1,18 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
+import { JsonLogger } from './logging/json-logger';
+import { traceRequests } from './logging/trace';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const logger = new JsonLogger('matching-engine');
+  const app = await NestFactory.create(AppModule, { logger });
+  app.use(traceRequests);
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.enableCors();
   app.enableShutdownHooks(); // release instrument keys on stop
   const port = process.env.PORT ?? 3001;
   await app.listen(port);
-  // eslint-disable-next-line no-console
-  console.log(`matching-engine-service (${process.env.INSTANCE_ID ?? 'engine'}) listening on ${port}`);
+  logger.log(`listening on ${port}`, 'Bootstrap');
 }
 bootstrap();

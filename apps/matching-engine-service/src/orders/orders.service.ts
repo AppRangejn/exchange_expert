@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
@@ -9,9 +9,12 @@ import { matchOrder, sortByPriceTimePriority } from './matcher';
 import { InstrumentOwnershipService } from '../locks/instrument-ownership.service';
 import { BookFeedService } from './book-feed.service';
 import { PublicTrade } from './order-book.types';
+import { currentTraceId } from '../logging/trace';
 
 @Injectable()
 export class OrdersService {
+  private readonly logger = new Logger(OrdersService.name);
+
   constructor(
     @InjectRepository(Order) private readonly orders: Repository<Order>,
     private readonly orderBook: OrderBookService,
@@ -135,7 +138,8 @@ export class OrdersService {
       );
       // insert (not save): a repeated trade id must fail, not overwrite
       if (result.trades.length > 0) {
-        await trades.insert(result.trades);
+        const traceId = currentTraceId();
+        await trades.insert(result.trades.map((trade) => ({ ...trade, traceId })));
       }
     });
 
@@ -145,6 +149,24 @@ export class OrdersService {
       asks: result.updatedAsks,
     });
     this.publishBook(dto.instrument);
+
+    // written only after the transaction succeeded
+    this.logger.log({
+      message: 'order accepted',
+      orderId: incoming.id,
+      instrument: incoming.instrument,
+      side: incoming.side,
+    });
+    for (const trade of result.trades) {
+      this.logger.log({
+        message: 'trade matched',
+        tradeId: trade.id,
+        buyOrderId: trade.buyOrderId,
+        sellOrderId: trade.sellOrderId,
+        price: trade.price,
+        quantity: trade.quantity,
+      });
+    }
 
     // the saved trades are sent to the queue by TradePublisherService
     // neither the client nor the public feed learns who traded
@@ -174,6 +196,7 @@ export class OrdersService {
     // the remainder is kept: quantity - remaining is what was really traded
     order.status = 'cancelled';
     await this.ownership.write(instrument, (orders) => orders.save(order));
+    this.logger.log({ message: 'order cancelled', orderId, instrument });
     if (this.orderBook.removeOrder(order.instrument, orderId)) {
       this.publishBook(order.instrument);
     }

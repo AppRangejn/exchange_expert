@@ -1,4 +1,4 @@
-import { IsISO8601, IsUUID, Matches } from 'class-validator';
+import { IsISO8601, IsOptional, IsUUID, Matches } from 'class-validator';
 
 const POSITIVE_DECIMAL = /^(?=.*[1-9])\d{1,10}(\.\d{1,8})?$/;
 
@@ -30,4 +30,9 @@ export class SettleTradeDto {
 
   @IsISO8601()
   executedAt: string;
+
+  // for the logs only; older events do not have it
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9-]{8,64}$/)
+  traceId?: string;
 }

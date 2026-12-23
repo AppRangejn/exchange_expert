@@ -78,10 +78,25 @@ export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
     } else {
       try {
         if (await this.trades.settle(trade)) {
-          this.logger.log(`Settled trade ${trade.tradeId}`);
+          this.logger.log({
+            message: 'trade settled',
+            traceId: trade.traceId,
+            tradeId: trade.tradeId,
+          });
+        } else {
+          this.logger.log({
+            message: 'repeated trade ignored',
+            traceId: trade.traceId,
+            tradeId: trade.tradeId,
+          });
         }
       } catch (err) {
-        this.logger.warn(`Trade ${trade.tradeId} will be retried: ${(err as Error).message}`);
+        this.logger.warn({
+          message: 'trade will be retried',
+          traceId: trade.traceId,
+          tradeId: trade.tradeId,
+          error: (err as Error).message,
+        });
         return false;
       }
     }

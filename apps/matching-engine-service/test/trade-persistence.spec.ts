@@ -1,4 +1,5 @@
 import { Repository } from 'typeorm';
+import { runWithTrace } from '../src/logging/trace';
 import { InstrumentOwnershipService } from '../src/locks/instrument-ownership.service';
 import { BookFeedService } from '../src/orders/book-feed.service';
 import { Order } from '../src/orders/entities/order.entity';
@@ -59,6 +60,15 @@ describe('trades are saved', () => {
       'price',
       'quantity',
     ]);
+  });
+
+  it('remembers the trace id of the request which caused the trade', async () => {
+    const { service, saved } = createService();
+
+    await service.submitOrder(order('sell', 1), 'alice');
+    await runWithTrace('bob-request', () => service.submitOrder(order('buy', 1), 'bob'));
+
+    expect(saved[0].traceId).toBe('bob-request');
   });
 
   it('writes nothing when there is no match', async () => {

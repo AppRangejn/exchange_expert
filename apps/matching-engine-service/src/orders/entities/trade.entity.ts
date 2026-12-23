@@ -36,6 +36,10 @@ export class TradeRecord implements Trade {
   @Column({ type: 'timestamptz' })
   executedAt: Date;
 
+  // id of the request which caused the trade, to follow it in the logs
+  @Column({ type: 'varchar', nullable: true })
+  traceId?: string | null;
+
   // empty until the trade is in the queue
   @Index()
   @Column({ type: 'timestamptz', nullable: true })

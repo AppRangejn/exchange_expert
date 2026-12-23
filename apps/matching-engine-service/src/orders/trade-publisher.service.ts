@@ -71,6 +71,7 @@ export class TradePublisherService implements OnModuleInit, OnModuleDestroy {
           break;
         }
         await trades.update(trade.id, { publishedAt: new Date() });
+        this.logger.log({ message: 'trade published', traceId: trade.traceId, tradeId: trade.id });
         sent += 1;
       }
       return sent;
@@ -88,6 +89,7 @@ export class TradePublisherService implements OnModuleInit, OnModuleDestroy {
       price: trade.price,
       quantity: trade.quantity,
       executedAt: trade.executedAt,
+      traceId: trade.traceId ?? undefined,
     };
     await this.redis.sadd(TRADE_INSTRUMENTS, trade.instrument);
     await this.redis.xadd(tradeStream(trade.instrument), '*', 'trade', JSON.stringify(event));

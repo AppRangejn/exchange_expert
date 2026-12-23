@@ -1,6 +1,7 @@
 import { GatewayTimeoutException, HttpException } from '@nestjs/common';
 import { timingSafeEqual } from 'crypto';
 import { NotOwnerException } from '../locks/not-owner.exception';
+import { TRACE_HEADER, currentTraceId } from '../logging/trace';
 
 const FORWARDED_HEADER = 'x-engine-forwarded';
 
@@ -49,6 +50,7 @@ async function forward<T>(notOwner: NotOwnerException, req: IncomingRequest): Pr
       headers: {
         'content-type': 'application/json',
         authorization: String(req.headers.authorization ?? ''),
+        [TRACE_HEADER]: currentTraceId() ?? '', // the same id on both instances
         [FORWARDED_HEADER]: process.env.FORWARD_SECRET || '1',
       },
       body: req.method === 'POST' ? JSON.stringify(req.body) : undefined,

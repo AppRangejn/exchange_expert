@@ -4,9 +4,6 @@ import { EngineError, engineFetch } from '@/lib/api';
 // both tokens live in cookies which page scripts cannot read
 const ACCESS_COOKIE = 'session';
 const REFRESH_COOKIE = 'refresh';
-// same lifetimes as the tokens of the engine
-const ACCESS_SECONDS = 15 * 60;
-const REFRESH_SECONDS = 7 * 24 * 60 * 60;
 
 const cookieOptions = {
   httpOnly: true, // not visible to JavaScript, so XSS cannot steal it
@@ -21,11 +18,23 @@ export interface Tokens {
   refreshToken: string;
 }
 
+// A cookie lives as long as the token inside it, so only the engine decides how
+// long. The signature is not checked here: the token has just come from the
+// engine, and the engine checks it again on every request
+function secondsLeft(token: string): number {
+  const payload = token.split('.')[1]; // a token is header.payload.signature
+  const { exp } = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { exp: number };
+  return exp - Math.floor(Date.now() / 1000); // exp is in seconds since 1970
+}
+
 export function setSession(res: NextResponse, tokens: Tokens): void {
-  res.cookies.set(ACCESS_COOKIE, tokens.accessToken, { ...cookieOptions, maxAge: ACCESS_SECONDS });
+  res.cookies.set(ACCESS_COOKIE, tokens.accessToken, {
+    ...cookieOptions,
+    maxAge: secondsLeft(tokens.accessToken),
+  });
   res.cookies.set(REFRESH_COOKIE, tokens.refreshToken, {
     ...cookieOptions,
-    maxAge: REFRESH_SECONDS,
+    maxAge: secondsLeft(tokens.refreshToken),
   });
 }
 

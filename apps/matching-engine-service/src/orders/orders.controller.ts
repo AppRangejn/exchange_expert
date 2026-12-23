@@ -11,6 +11,13 @@ import {
   Request,
   UseGuards,
 } from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiQuery,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OrdersService } from './orders.service';
 import { OrderRateLimitGuard } from './order-rate-limit.guard';
@@ -21,22 +28,39 @@ interface AuthenticatedRequest extends IncomingRequest {
   user: { userId: string; email: string };
 }
 
+@ApiTags('orders')
+@ApiBearerAuth()
+@ApiResponse({ status: 401, description: 'No token or it has expired' })
 @Controller('orders')
 @UseGuards(JwtAuthGuard)
 export class OrdersController {
   constructor(private readonly orders: OrdersService) {}
 
+  @ApiOperation({ summary: 'Submit a limit order' })
+  @ApiResponse({ status: 201, description: 'Trades made by this order, empty if it just waits in the book' })
+  @ApiResponse({ status: 400, description: 'Bad body' })
+  @ApiResponse({ status: 429, description: 'Too many orders' })
+  @ApiResponse({ status: 503, description: 'The server of this instrument is not reachable, try again' })
+  @ApiResponse({ status: 504, description: 'No answer from that server, the result is unknown' })
   @Post()
   @UseGuards(OrderRateLimitGuard)
   submit(@Body() dto: SubmitOrderDto, @Request() req: AuthenticatedRequest) {
     return runOnOwner(req, () => this.orders.submitOrder(dto, req.user.userId));
   }
 
+  @ApiOperation({ summary: 'My last 100 orders' })
+  @ApiResponse({ status: 200, description: 'Newest first' })
   @Get()
   listOwn(@Request() req: AuthenticatedRequest) {
     return this.orders.listOwn(req.user.userId);
   }
 
+  @ApiOperation({ summary: 'Order book of one instrument' })
+  @ApiQuery({ name: 'instrument', example: 'ABC' })
+  @ApiResponse({ status: 200, description: 'Price levels: bids and asks' })
+  @ApiResponse({ status: 400, description: 'Bad instrument' })
+  @ApiResponse({ status: 503, description: 'The server of this instrument is not reachable, try again' })
+  @ApiResponse({ status: 504, description: 'No answer from that server, the result is unknown' })
   @Get('book')
   getDepth(@Query('instrument') instrument: string, @Request() req: AuthenticatedRequest) {
     if (!INSTRUMENT_PATTERN.test(instrument ?? '')) {
@@ -45,6 +69,13 @@ export class OrdersController {
     return runOnOwner(req, () => this.orders.getDepth(instrument));
   }
 
+  @ApiOperation({ summary: 'Cancel my order' })
+  @ApiResponse({ status: 200, description: 'Cancelled' })
+  @ApiResponse({ status: 400, description: 'Id is not a uuid' })
+  @ApiResponse({ status: 404, description: 'No such order of this user' })
+  @ApiResponse({ status: 409, description: 'Already filled or cancelled' })
+  @ApiResponse({ status: 503, description: 'The server of this instrument is not reachable, try again' })
+  @ApiResponse({ status: 504, description: 'No answer from that server, the result is unknown' })
   @Delete(':id')
   cancel(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
     return runOnOwner(req, () => this.orders.cancelOrder(id, req.user.userId));

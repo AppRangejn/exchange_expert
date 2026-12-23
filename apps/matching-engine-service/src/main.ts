@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { JsonLogger } from './logging/json-logger';
+import { setupSwagger } from './swagger';
 import { traceRequests } from './logging/trace';
 
 async function bootstrap() {
@@ -10,6 +11,7 @@ async function bootstrap() {
   app.use(traceRequests);
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.enableCors();
+  setupSwagger(app);
   app.enableShutdownHooks(); // release instrument keys on stop
   const port = process.env.PORT ?? 3001;
   await app.listen(port);

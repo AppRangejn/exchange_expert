@@ -1,4 +1,5 @@
 import { Controller, Get, Header } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { InstrumentOwnershipService } from '../locks/instrument-ownership.service';
@@ -9,6 +10,7 @@ import { renderMetrics } from './metrics';
 const COUNTERS = ['orders_accepted_total', 'orders_rejected_total', 'trades_total'];
 
 // totals and public book data only, nothing about users
+@ApiTags('monitoring')
 @Controller()
 export class MonitoringController {
   constructor(
@@ -17,6 +19,7 @@ export class MonitoringController {
     private readonly orderBook: OrderBookService,
   ) {}
 
+  @ApiOperation({ summary: 'Counters in Prometheus text format' })
   @Get('metrics')
   @Header('Content-Type', 'text/plain; version=0.0.4')
   async metrics(): Promise<string> {
@@ -26,6 +29,7 @@ export class MonitoringController {
     });
   }
 
+  @ApiOperation({ summary: 'State for the status page' })
   @Get('status')
   async status() {
     return {

@@ -1,4 +1,5 @@
 import { Controller, Get, Header } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { TradeConsumerService } from '../trades/trade-consumer.service';
 import { TradesService } from '../trades/trades.service';
 import { renderMetrics } from './metrics';
@@ -11,6 +12,7 @@ const COUNTERS = [
 ];
 
 // totals only, nothing about users
+@ApiTags('monitoring')
 @Controller()
 export class MonitoringController {
   constructor(
@@ -18,6 +20,7 @@ export class MonitoringController {
     private readonly trades: TradesService,
   ) {}
 
+  @ApiOperation({ summary: 'Counters in Prometheus text format' })
   @Get('metrics')
   @Header('Content-Type', 'text/plain; version=0.0.4')
   async metrics(): Promise<string> {
@@ -28,6 +31,7 @@ export class MonitoringController {
     });
   }
 
+  @ApiOperation({ summary: 'State for the status page' })
   @Get('status')
   async status() {
     const { ok, trades } = await this.trades.reconcile(new Date(0), new Date());

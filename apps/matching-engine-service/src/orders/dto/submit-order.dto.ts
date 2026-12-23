@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { IsIn, IsNumber, Matches, Max, Min, ValidateBy, ValidationOptions } from 'class-validator';
 import { OrderSide } from '../entities/order.entity';
 
@@ -23,18 +24,22 @@ function MaxDecimals(places: number, options?: ValidationOptions) {
 }
 
 export class SubmitOrderDto {
+  @ApiProperty({ example: 'ABC', pattern: INSTRUMENT_PATTERN.source })
   @Matches(INSTRUMENT_PATTERN)
   instrument: string;
 
+  @ApiProperty({ enum: ['buy', 'sell'], example: 'buy' })
   @IsIn(['buy', 'sell'])
   side: OrderSide;
 
+  @ApiProperty({ example: 100, minimum: 0.01, maximum: MAX_VALUE, description: 'Up to 2 decimals' })
   @IsNumber()
   @Min(0.01)
   @Max(MAX_VALUE)
   @MaxDecimals(2)
   price: number;
 
+  @ApiProperty({ example: 1, minimum: 0.00000001, maximum: MAX_VALUE, description: 'Up to 8 decimals' })
   @IsNumber()
   @Min(0.00000001)
   @Max(MAX_VALUE)

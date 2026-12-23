@@ -114,7 +114,7 @@ The queue may deliver a trade more than once, but the money moves only once:
 A message that cannot be read goes to the `trades-dead` stream. To check the
 money: `GET http://localhost:3002/trades/reconciliation`.
 
-Indexes: orders by owner; trades by buyer, seller, time and publish state;
+Indexes: orders by owner, and by instrument and status; trades by buyer, seller, time and publish state;
 settled trades by time; ledger entries by user and by trade.
 
 ## Why Redis
@@ -163,6 +163,29 @@ Problems 1-14 were in the starter code. Problem 15 was in my own change.
 | 14 | `docker compose up` could not build the frontend | Fixed the code, added `.dockerignore` | CI job `docker` |
 | 15 | If the last book update was lost, the website stayed old | Publish is retried; the newest book is sent again every 5 seconds | `feed-recovery.spec.ts` |
 
+## Found later in code review
+
+After the main work I went through the code again, one feature at a time.
+
+| # | Problem | How it was fixed | Proof |
+|---|---|---|---|
+| 1 | Anyone, without login, could ask for the book of a made-up instrument, and an engine took ownership of it (a Redis key, a timer and a database row) | A book with no orders is returned empty and nothing is created | `book-read.spec.ts` |
+| 2 | Two registrations with the same email at the same time gave error 500 | The unique index decides; the second one gets 409 | `register.spec.ts` |
+| 3 | `Alice@mail.com` and `alice@mail.com` were two accounts | Emails are saved in lower case | `register.spec.ts` |
+| 4 | Passwords longer than 72 bytes were silently cut by bcrypt | They are refused | `register.spec.ts` |
+| 5 | Without `.env` the engine started with token secrets that everybody knows | It does not start without the secrets | `register.spec.ts` |
+| 6 | The "Register" button did not check the form fields | The browser checks them first | manual check in the browser |
+| 7 | A double click on "Submit" could place two orders | The button is off while the order is sent | manual check in the browser |
+| 8 | The order form did not accept `230,5` or `aapl` | A comma works as a dot, letters become capital | manual check in the browser |
+| 9 | With Redis down a new order got error 500 | It gets 503 (try again) | manual check |
+
+Also changed, without a change in behaviour:
+
+- Registration saves the user once, not twice.
+- Token secrets are read in one place.
+- The website takes the cookie lifetime from the token, so only the engine
+  decides it.
+
 ## Chaos test
 
 ```bash
@@ -196,6 +219,8 @@ database, this test fails.
   the second engine takes over the instruments, but only its API (port 3011)
   can be used.
 - No money check before an order, so a balance can be negative.
+- A logged-in user can create new instruments by placing orders, and an engine
+  keeps each of them. A list of allowed instruments would stop this.
 - No idempotency key for orders, so sending again after 504 can make a second
   order.
 - The database schema is created by TypeORM `synchronize`. A real project needs

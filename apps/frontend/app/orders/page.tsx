@@ -7,7 +7,7 @@ export default function OrdersPage() {
   const [side, setSide] = useState<'buy' | 'sell'>('buy');
   const [price, setPrice] = useState('');
   const [quantity, setQuantity] = useState('');
-  const [result, setResult] = useState<string | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -27,42 +27,44 @@ export default function OrdersPage() {
       // show what the server says: not logged in, bad price...
       if (!res.ok) throw new Error(data.error);
       const trades = data;
-      setResult(`Заявку прийнято. Угод: ${trades.length}`);
+      setResult({ ok: true, text: `Заявку прийнято. Угод: ${trades.length}` });
     } catch (err) {
-      setResult((err as Error).message);
+      setResult({ ok: false, text: (err as Error).message });
     }
   }
 
   return (
-    <main style={{ maxWidth: 360, margin: '60px auto' }}>
+    <main className="narrow">
       <h1>Подати заявку</h1>
-      <form onSubmit={onSubmit}>
-        <input
-          value={instrument}
-          onChange={(e) => setInstrument(e.target.value)}
-          placeholder="Інструмент"
-        />
-        <br />
-        <select value={side} onChange={(e) => setSide(e.target.value as 'buy' | 'sell')}>
-          <option value="buy">Buy</option>
-          <option value="sell">Sell</option>
-        </select>
-        <br />
-        <input
-          value={price}
-          onChange={(e) => setPrice(e.target.value)}
-          placeholder="Ціна"
-        />
-        <br />
-        <input
-          value={quantity}
-          onChange={(e) => setQuantity(e.target.value)}
-          placeholder="Кількість"
-        />
-        <br />
-        <button type="submit">Подати</button>
-      </form>
-      {result && <p>{result}</p>}
+      <div className="card">
+        <form className="stack" onSubmit={onSubmit}>
+          <label>
+            Інструмент
+            <input value={instrument} onChange={(e) => setInstrument(e.target.value)} />
+          </label>
+          <label>
+            Напрям
+            <select value={side} onChange={(e) => setSide(e.target.value as 'buy' | 'sell')}>
+              <option value="buy">Купівля (buy)</option>
+              <option value="sell">Продаж (sell)</option>
+            </select>
+          </label>
+          <label>
+            Ціна
+            <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" />
+          </label>
+          <label>
+            Кількість
+            <input
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
+              inputMode="decimal"
+            />
+          </label>
+          <button type="submit">Подати</button>
+        </form>
+        {result && <p className={`message ${result.ok ? 'ok' : 'error'}`}>{result.text}</p>}
+      </div>
     </main>
   );
 }

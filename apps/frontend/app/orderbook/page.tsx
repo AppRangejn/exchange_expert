@@ -52,13 +52,13 @@ export default function OrderBookPage() {
   }
 
   return (
-    <main style={{ maxWidth: 480, margin: '60px auto' }}>
+    <main>
       <h1>Order Book — {instrument}</h1>
-      <form onSubmit={show}>
-        <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Інструмент" />{' '}
+      <form className="card row" onSubmit={show}>
+        <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Інструмент" />
         <button type="submit">Показати</button>
       </form>
-      {inputError && <p>{inputError}</p>}
+      {inputError && <p className="message error">{inputError}</p>}
       {/* a new key = a new component: nothing is left from the previous instrument */}
       <LiveBook key={instrument} instrument={instrument} />
     </main>
@@ -125,20 +125,29 @@ function LiveBook({ instrument }: { instrument: string }) {
     };
   }, [instrument]);
 
-  function levels(title: string, rows: Level[]) {
+  function levels(title: string, rows: Level[], side: 'buy' | 'sell') {
     return (
-      <div>
-        <h3>{title}</h3>
+      <div className="card">
+        <h3 className={side}>{title}</h3>
         {rows.length === 0 ? (
-          <p>Порожньо</p>
+          <p className="muted">Порожньо</p>
         ) : (
-          <ul>
-            {rows.map((l) => (
-              <li key={l.price}>
-                {l.price} × {l.quantity}
-              </li>
-            ))}
-          </ul>
+          <table>
+            <thead>
+              <tr>
+                <th className="num">Ціна</th>
+                <th className="num">Кількість</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((l) => (
+                <tr key={l.price}>
+                  <td className={`num ${side}`}>{l.price}</td>
+                  <td className="num">{Number(l.quantity)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
       </div>
     );
@@ -146,30 +155,43 @@ function LiveBook({ instrument }: { instrument: string }) {
 
   return (
     <>
-      <p>Статус з&apos;єднання: {status}</p>
-      {error && <p>{error}</p>}
+      <p className="muted">Статус з&apos;єднання: {status}</p>
+      {error && <p className="message error">{error}</p>}
       {book === null ? (
-        <p>Завантаження книги…</p>
+        <p className="muted">Завантаження книги…</p>
       ) : (
-        <div style={{ display: 'flex', gap: 32 }}>
-          {levels('Bids (купують)', book.bids)}
-          {levels('Asks (продають)', book.asks)}
+        <div className="columns">
+          {levels('Bids (купують)', book.bids, 'buy')}
+          {levels('Asks (продають)', book.asks, 'sell')}
         </div>
       )}
-      <h3>Останні угоди</h3>
-      {trades === null ? (
-        <p>Завантаження угод…</p>
-      ) : trades.length === 0 ? (
-        <p>Угод ще не було</p>
-      ) : (
-        <ul>
-          {trades.map((t) => (
-            <li key={t.id}>
-              {new Date(t.executedAt).toLocaleTimeString('uk-UA')}: {Number(t.quantity)} по {t.price}
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="card">
+        <h3>Останні угоди</h3>
+        {trades === null ? (
+          <p className="muted">Завантаження угод…</p>
+        ) : trades.length === 0 ? (
+          <p className="muted">Угод ще не було</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Час</th>
+                <th className="num">Ціна</th>
+                <th className="num">Кількість</th>
+              </tr>
+            </thead>
+            <tbody>
+              {trades.map((t) => (
+                <tr key={t.id}>
+                  <td>{new Date(t.executedAt).toLocaleTimeString('uk-UA')}</td>
+                  <td className="num">{t.price}</td>
+                  <td className="num">{Number(t.quantity)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
     </>
   );
 }

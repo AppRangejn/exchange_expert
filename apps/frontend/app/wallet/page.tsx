@@ -93,7 +93,7 @@ export default function WalletPage() {
 
   if (loggedOut) {
     return (
-      <main style={{ maxWidth: 480, margin: '60px auto' }}>
+      <main className="narrow">
         <h1>Гаманець</h1>
         <p>
           <Link href="/login">Увійдіть</Link>, щоб побачити свій гаманець
@@ -106,33 +106,35 @@ export default function WalletPage() {
   const instruments = balances?.filter((b) => b.asset !== CASH) ?? [];
 
   return (
-    <main style={{ maxWidth: 480, margin: '60px auto' }}>
+    <main className="narrow">
       <h1>Гаманець</h1>
-      <p>Оновлення: {live ? 'наживо' : 'підключаємось…'}</p>
-      {error && <p>Не вдалося оновити: {error}</p>}
+      <p className="muted">Оновлення: {live ? 'наживо' : 'підключаємось…'}</p>
+      {error && <p className="message error">Не вдалося оновити: {error}</p>}
       {balances === null ? (
         !error && <p>Завантаження…</p>
       ) : (
         <>
-          <p>
+          <div className="card">
             <b>Гроші: {cash ? short(cash.balance) : 0}</b>
-          </p>
-          <h3>Інструменти</h3>
-          {instruments.length === 0 ? (
-            <p>Порожньо</p>
-          ) : (
-            <table cellPadding={6}>
-              <tbody>
-                {instruments.map((b) => (
-                  <tr key={b.asset}>
-                    <td>{b.asset}</td>
-                    <td>{short(b.balance)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          <p>
+          </div>
+          <div className="card">
+            <h3>Інструменти</h3>
+            {instruments.length === 0 ? (
+              <p className="muted">Порожньо</p>
+            ) : (
+              <table>
+                <tbody>
+                  {instruments.map((b) => (
+                    <tr key={b.asset}>
+                      <td>{b.asset}</td>
+                      <td className="num">{short(b.balance)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+          <p className="muted">
             <small>
               Усі починають з нуля, тому після купівлі грошей стає менше нуля, а після продажу
               менше нуля стає інструмент.

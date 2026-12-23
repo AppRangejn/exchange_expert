@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import './globals.css';
 
 export const metadata = {
   title: 'Mini Exchange — starter',
@@ -11,8 +12,8 @@ export default function RootLayout({
 }) {
   return (
     <html lang="uk">
-      <body style={{ fontFamily: 'system-ui, sans-serif', margin: 0 }}>
-        <nav style={{ display: 'flex', gap: 16, justifyContent: 'center', padding: 12 }}>
+      <body>
+        <nav>
           <Link href="/orderbook">Книга заявок</Link>
           <Link href="/orders">Подати заявку</Link>
           <Link href="/my-orders">Мої заявки</Link>

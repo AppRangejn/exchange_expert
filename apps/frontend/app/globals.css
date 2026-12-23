@@ -1,0 +1,219 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #f4f5f7;
+  color: #1c2330;
+  font: 15px/1.5 system-ui, sans-serif;
+}
+
+a {
+  color: #2457c5;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px;
+  background: #fff;
+  border-bottom: 1px solid #dde0e6;
+}
+
+nav a {
+  padding: 6px 12px;
+  border-radius: 6px;
+  text-decoration: none;
+}
+
+nav a:hover {
+  background: #eef2fb;
+}
+
+main {
+  max-width: 800px;
+  margin: 24px auto;
+  padding: 0 16px;
+}
+
+main.narrow {
+  max-width: 420px;
+}
+
+h1 {
+  margin: 0 0 16px;
+  font-size: 24px;
+}
+
+h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+/* a white block around one part of a page */
+.card {
+  margin-bottom: 16px;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #dde0e6;
+  border-radius: 8px;
+  /* a wide table scrolls inside its card, not the whole page */
+  overflow-x: auto;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+}
+
+input,
+select,
+button {
+  height: 38px;
+  padding: 0 12px;
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  border: 1px solid #b9bfca;
+  border-radius: 6px;
+}
+
+label input,
+label select {
+  width: 100%;
+  font-weight: 400;
+}
+
+button {
+  cursor: pointer;
+}
+
+button[type='submit'] {
+  color: #fff;
+  background: #2457c5;
+  border-color: #2457c5;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.row > button.grow {
+  flex: 1;
+}
+
+/* bids and asks side by side, one under another on a narrow screen */
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  column-gap: 16px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid #eceef2;
+}
+
+th {
+  font-size: 13px;
+  color: #667085;
+}
+
+/* digits of the same width, so numbers line up */
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.buy {
+  color: #127a43;
+}
+
+.sell {
+  color: #b42318;
+}
+
+.muted {
+  color: #667085;
+}
+
+.message {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: 6px;
+}
+
+.message.ok {
+  background: #e4f5ea;
+  color: #0f6236;
+}
+
+.message.error {
+  background: #fdeceb;
+  color: #912018;
+}
+
+.stack + .message {
+  margin: 12px 0 0;
+}
+
+/* on a narrow screen every order becomes a small block, so nothing is cut off */
+@media (max-width: 600px) {
+  .orders thead {
+    display: none;
+  }
+
+  .orders tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid #dde0e6;
+  }
+
+  .orders td {
+    padding: 0;
+    text-align: left;
+    border: 0;
+  }
+
+  /* the column header is hidden, so the number says what it is */
+  .orders td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: #667085;
+  }
+
+  .orders td:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .orders td:empty {
+    display: none;
+  }
+}

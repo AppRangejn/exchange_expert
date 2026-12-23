@@ -7,11 +7,11 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function send(mode: 'login' | 'register') {
-    setError(null);
+    setMessage(null);
     setLoading(true);
     try {
       const res = await fetch('/api/auth', {
@@ -22,7 +22,7 @@ export default function LoginPage() {
       if (!res.ok) throw new Error((await res.json()).error);
       router.push('/orders');
     } catch (err) {
-      setError((err as Error).message);
+      setMessage({ ok: false, text: (err as Error).message });
     } finally {
       setLoading(false);
     }
@@ -30,45 +30,48 @@ export default function LoginPage() {
 
   async function logout() {
     await fetch('/api/auth', { method: 'DELETE' });
-    setError('Ви вийшли');
+    setMessage({ ok: true, text: 'Ви вийшли' });
   }
 
   return (
-    <main style={{ maxWidth: 360, margin: '60px auto' }}>
+    <main className="narrow">
       <h1>Вхід</h1>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          send('login');
-        }}
-      >
-        <input
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="Email"
-          required
-        />
-        <br />
-        <input
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="Пароль (від 8 символів)"
-          required
-        />
-        <br />
-        <button type="submit" disabled={loading}>
-          Увійти
-        </button>{' '}
-        <button type="button" disabled={loading} onClick={() => send('register')}>
-          Зареєструватись
-        </button>{' '}
-        <button type="button" onClick={logout}>
-          Вийти
-        </button>
-      </form>
-      {error && <p>{error}</p>}
+      <div className="card">
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send('login');
+          }}
+        >
+          <label>
+            Email
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          </label>
+          <label>
+            Пароль
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="від 8 символів"
+              required
+            />
+          </label>
+          <div className="row">
+            <button type="submit" className="grow" disabled={loading}>
+              Увійти
+            </button>
+            <button type="button" className="grow" disabled={loading} onClick={() => send('register')}>
+              Зареєструватись
+            </button>
+            <button type="button" onClick={logout}>
+              Вийти
+            </button>
+          </div>
+        </form>
+        {message && <p className={`message ${message.ok ? 'ok' : 'error'}`}>{message.text}</p>}
+      </div>
     </main>
   );
 }

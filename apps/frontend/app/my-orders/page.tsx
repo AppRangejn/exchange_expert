@@ -62,18 +62,18 @@ export default function MyOrdersPage() {
 
   function table(title: string, rows: Order[]) {
     return (
-      <section>
+      <section className="card">
         <h3>{title}</h3>
         {rows.length === 0 ? (
-          <p>Порожньо</p>
+          <p className="muted">Порожньо</p>
         ) : (
-          <table cellPadding={6}>
+          <table className="orders">
             <thead>
               <tr>
                 <th>Інструмент</th>
                 <th>Напрям</th>
-                <th>Ціна</th>
-                <th>Виконано</th>
+                <th className="num">Ціна</th>
+                <th className="num">Виконано</th>
                 <th>Статус</th>
                 <th />
               </tr>
@@ -82,14 +82,18 @@ export default function MyOrdersPage() {
               {rows.map((o) => (
                 <tr key={o.id}>
                   <td>{o.instrument}</td>
-                  <td>{o.side === 'buy' ? 'Купівля' : 'Продаж'}</td>
-                  <td>{o.price}</td>
-                  <td>
+                  <td className={o.side}>{o.side === 'buy' ? 'Купівля' : 'Продаж'}</td>
+                  <td className="num" data-label="Ціна">
+                    {o.price}
+                  </td>
+                  <td className="num" data-label="Виконано">
                     {Number((Number(o.quantity) - Number(o.remainingQuantity)).toFixed(8))} з{' '}
                     {Number(o.quantity)}
                   </td>
                   <td>{STATUS_NAMES[o.status]}</td>
-                  <td>{isActive(o) && <button onClick={() => cancel(o.id)}>Скасувати</button>}</td>
+                  <td>
+                    {isActive(o) && <button onClick={() => cancel(o.id)}>Скасувати</button>}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -100,7 +104,7 @@ export default function MyOrdersPage() {
   }
 
   return (
-    <main style={{ maxWidth: 640, margin: '60px auto' }}>
+    <main>
       <h1>Мої заявки</h1>
       {loggedOut ? (
         <p>
@@ -108,8 +112,8 @@ export default function MyOrdersPage() {
         </p>
       ) : (
         <>
-          {loadError && <p>Не вдалося оновити: {loadError}</p>}
-          {cancelError && <p>Не вдалося скасувати: {cancelError}</p>}
+          {loadError && <p className="message error">Не вдалося оновити: {loadError}</p>}
+          {cancelError && <p className="message error">Не вдалося скасувати: {cancelError}</p>}
           {orders === null ? (
             !loadError && <p>Завантаження…</p>
           ) : (

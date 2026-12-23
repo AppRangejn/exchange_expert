@@ -40,16 +40,22 @@ export default function StatusPage() {
     return () => clearInterval(timer);
   }, []);
 
-  if (!status) return <p style={{ textAlign: 'center' }}>{error ? 'Помилка' : 'Завантаження…'}</p>;
+  if (!status) {
+    return (
+      <main>
+        <p className="muted">{error ? 'Помилка' : 'Завантаження…'}</p>
+      </main>
+    );
+  }
 
   const { engines, settlement } = status;
   return (
-    <main style={{ maxWidth: 640, margin: '60px auto' }}>
+    <main>
       <h1>Стан біржі</h1>
-      {error && <p>Не вдалося оновити, дані можуть бути старі</p>}
+      {error && <p className="message error">Не вдалося оновити, дані можуть бути старі</p>}
 
       {engines.map((engine, i) => (
-        <section key={i}>
+        <section key={i} className="card">
           <h3>
             Сервер {engine?.instance ?? i + 1}: {engine ? 'працює' : 'не відповідає'}
           </h3>
@@ -57,24 +63,24 @@ export default function StatusPage() {
             (engine.books.length === 0 ? (
               <p>Не веде жодного інструмента</p>
             ) : (
-              <table cellPadding={6}>
+              <table>
                 <thead>
                   <tr>
                     <th>Інструмент</th>
-                    <th>Рівнів купівлі</th>
-                    <th>Рівнів продажу</th>
-                    <th>Найкраща купівля</th>
-                    <th>Найкращий продаж</th>
+                    <th className="num">Рівнів купівлі</th>
+                    <th className="num">Рівнів продажу</th>
+                    <th className="num">Найкраща купівля</th>
+                    <th className="num">Найкращий продаж</th>
                   </tr>
                 </thead>
                 <tbody>
                   {engine.books.map((b) => (
                     <tr key={b.instrument}>
                       <td>{b.instrument}</td>
-                      <td>{b.bidLevels}</td>
-                      <td>{b.askLevels}</td>
-                      <td>{b.bestBid ?? '—'}</td>
-                      <td>{b.bestAsk ?? '—'}</td>
+                      <td className="num">{b.bidLevels}</td>
+                      <td className="num">{b.askLevels}</td>
+                      <td className="num">{b.bestBid ?? '—'}</td>
+                      <td className="num">{b.bestAsk ?? '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -83,22 +89,24 @@ export default function StatusPage() {
         </section>
       ))}
 
-      <h3>Розрахунки: {settlement ? 'працюють' : 'не відповідають'}</h3>
-      <ul>
-        {/* the table is shared, any live engine knows the number */}
-        <li>
-          Угод чекає на відправку:{' '}
-          {engines.find((e) => e)?.tradesWaitingToPublish ?? 'невідомо'}
-        </li>
-        {settlement && (
-          <>
-            <li>Угод у черзі: {settlement.queue.notProcessed}</li>
-            <li>Зламаних повідомлень: {settlement.queue.dead}</li>
-            <li>Проведено угод: {settlement.reconciliation.trades}</li>
-            <li>Гроші: {settlement.reconciliation.ok ? 'сходяться' : 'НЕ СХОДЯТЬСЯ'}</li>
-          </>
-        )}
-      </ul>
+      <section className="card">
+        <h3>Розрахунки: {settlement ? 'працюють' : 'не відповідають'}</h3>
+        <ul>
+          {/* the table is shared, any live engine knows the number */}
+          <li>
+            Угод чекає на відправку:{' '}
+            {engines.find((e) => e)?.tradesWaitingToPublish ?? 'невідомо'}
+          </li>
+          {settlement && (
+            <>
+              <li>Угод у черзі: {settlement.queue.notProcessed}</li>
+              <li>Зламаних повідомлень: {settlement.queue.dead}</li>
+              <li>Проведено угод: {settlement.reconciliation.trades}</li>
+              <li>Гроші: {settlement.reconciliation.ok ? 'сходяться' : 'НЕ СХОДЯТЬСЯ'}</li>
+            </>
+          )}
+        </ul>
+      </section>
     </main>
   );
 }

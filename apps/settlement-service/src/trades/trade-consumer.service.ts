@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import Redis from 'ioredis';
+import { count } from '../monitoring/metrics';
 import { SettleTradeDto } from './dto/settle-trade.dto';
 import { TradesService } from './trades.service';
 
@@ -54,6 +55,25 @@ export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  // for /metrics: what is waiting in the queue and what was put aside
+  async queueState(): Promise<{ notProcessed: number; dead: number }> {
+    let notProcessed = 0;
+    for (const instrument of await this.redis.smembers(TRADE_INSTRUMENTS)) {
+      // every group comes as a flat list: [name, value, name, value, ...]
+      const groups = (await this.redis
+        .xinfo('GROUPS', tradeStream(instrument))
+        .catch(() => [])) as (string | number)[][];
+      for (const group of groups) {
+        const value = (key: string) => Number(group[group.indexOf(key) + 1] ?? 0);
+        // pending: read but not finished; lag: not read yet
+        if (group.includes(GROUP)) notProcessed += value('pending') + value('lag');
+      }
+      // no group yet means nothing was read from this stream
+      if (groups.length === 0) notProcessed += await this.redis.xlen(tradeStream(instrument));
+    }
+    return { notProcessed, dead: await this.redis.xlen(DEAD_STREAM) };
+  }
+
   private async consumeStream(stream: string): Promise<void> {
     await this.createGroup(stream);
     // "0": read before but not acknowledged (we crashed or failed), ">": new
@@ -74,16 +94,19 @@ export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
     if (!trade) {
       // retrying cannot help; keep a copy so nothing disappears silently
       this.logger.error(`Bad trade message ${id} in ${stream}, moved to ${DEAD_STREAM}`);
+      count('trades_bad_total');
       await this.redis.xadd(DEAD_STREAM, '*', 'stream', stream, 'trade', payload ?? '');
     } else {
       try {
         if (await this.trades.settle(trade)) {
+          count('trades_settled_total');
           this.logger.log({
             message: 'trade settled',
             traceId: trade.traceId,
             tradeId: trade.tradeId,
           });
         } else {
+          count('trades_repeated_total');
           this.logger.log({
             message: 'repeated trade ignored',
             traceId: trade.traceId,
@@ -91,6 +114,7 @@ export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
           });
         }
       } catch (err) {
+        count('trades_retried_total');
         this.logger.warn({
           message: 'trade will be retried',
           traceId: trade.traceId,

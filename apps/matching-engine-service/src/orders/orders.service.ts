@@ -10,6 +10,7 @@ import { InstrumentOwnershipService } from '../locks/instrument-ownership.servic
 import { BookFeedService } from './book-feed.service';
 import { PublicTrade } from './order-book.types';
 import { currentTraceId } from '../logging/trace';
+import { count } from '../monitoring/metrics';
 
 @Injectable()
 export class OrdersService {
@@ -150,7 +151,9 @@ export class OrdersService {
     });
     this.publishBook(dto.instrument);
 
-    // written only after the transaction succeeded
+    // counted and logged only after the transaction succeeded
+    count('orders_accepted_total');
+    result.trades.forEach(() => count('trades_total'));
     this.logger.log({
       message: 'order accepted',
       orderId: incoming.id,

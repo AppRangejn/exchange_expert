@@ -2,6 +2,8 @@ import { Logger } from '@nestjs/common';
 import { AsyncLocalStorage } from 'async_hooks';
 import { randomUUID } from 'crypto';
 import { NextFunction, Request, Response } from 'express';
+import { count } from '../monitoring/metrics';
+import { isFromOtherEngine } from '../orders/owner-forwarder';
 
 export const TRACE_HEADER = 'x-trace-id';
 // a client value goes into our logs, so only short simple ids are accepted
@@ -23,6 +25,11 @@ export function traceRequests(req: Request, res: Response, next: NextFunction): 
   const started = Date.now();
   res.setHeader(TRACE_HEADER, traceId);
   res.on('finish', () => {
+    // counted once, by the instance which got the order from the user
+    const isOrder = req.method === 'POST' && req.path === '/orders';
+    if (isOrder && res.statusCode >= 400 && !isFromOtherEngine(req.headers)) {
+      count('orders_rejected_total');
+    }
     logger.log({
       message: 'request finished',
       traceId,

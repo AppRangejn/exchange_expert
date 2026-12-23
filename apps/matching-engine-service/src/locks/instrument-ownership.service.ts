@@ -95,6 +95,10 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
     }
   }
 
+  ownedInstruments(): string[] {
+    return [...this.owned.keys()].sort();
+  }
+
   // on normal shutdown give the keys back, so nobody waits for the TTL
   async onModuleDestroy() {
     for (const [instrument, { stop }] of this.owned) {

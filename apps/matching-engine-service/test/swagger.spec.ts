@@ -24,6 +24,8 @@ describe('API description', () => {
 
     expect(Object.keys(document.paths).sort()).toEqual([
       '/auth/login',
+      '/auth/logout',
+      '/auth/refresh',
       '/auth/register',
       '/orders',
       '/orders/book',

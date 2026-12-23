@@ -1,4 +1,4 @@
-import { OnModuleInit } from '@nestjs/common';
+import { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
   OnGatewayConnection,
@@ -14,6 +14,7 @@ import { TradeRecord } from '../entities/trade.entity';
 import { OrdersService } from '../orders.service';
 
 const RECENT_TRADES = 20;
+const RESEND_MS = 5000;
 
 /**
  * Трансляція оновлень order book підписаним клієнтам. Кожен клієнт
@@ -21,9 +22,11 @@ const RECENT_TRADES = 20;
  * після кожної зміни.
  */
 @WebSocketGateway({ cors: { origin: '*' } })
-export class OrdersGateway implements OnGatewayConnection, OnModuleInit {
+export class OrdersGateway implements OnGatewayConnection, OnModuleInit, OnModuleDestroy {
   @WebSocketServer()
   server: Server;
+
+  private resendTimer?: NodeJS.Timeout;
 
   constructor(
     private readonly orders: OrdersService,
@@ -39,6 +42,23 @@ export class OrdersGateway implements OnGatewayConnection, OnModuleInit {
     await this.feed.onTrades((instrument, trades) => {
       for (const trade of trades) this.server.to(instrument).emit('trade', trade);
     });
+    this.resendTimer = setInterval(() => void this.resendBooks(), RESEND_MS);
+  }
+
+  onModuleDestroy() {
+    clearInterval(this.resendTimer);
+  }
+
+  // A client sees a missed update only when the next one arrives. If the lost
+  // one was the last, nothing arrives, so the latest book is repeated: a client
+  // which has it ignores it, one which is behind catches up
+  async resendBooks(): Promise<void> {
+    for (const room of this.server.sockets.adapter.rooms.keys()) {
+      if (!INSTRUMENT_PATTERN.test(room)) continue;
+      const stored = await this.feed.latest(room).catch(() => null);
+      // only to our own clients, every instance does this for itself
+      if (stored) this.server.to(room).emit('book', stored);
+    }
   }
 
   handleConnection(client: Socket) {

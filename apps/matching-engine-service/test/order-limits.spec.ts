@@ -12,7 +12,7 @@ describe('order price and quantity limits', () => {
     [100, 1],
     [0.01, 0.00000001],
     [100.1, 0.3],
-    [1_000_000_000, 1_000_000_000],
+    [1_000_000_000, 10_000_000],
   ])('accepts price %p, quantity %p', async (price, quantity) => {
     expect(await accepts(price, quantity)).toBe(true);
   });
@@ -30,5 +30,13 @@ describe('order price and quantity limits', () => {
     [Number.NaN, 1],
   ])('rejects price %p, quantity %p', async (price, quantity) => {
     expect(await accepts(price, quantity)).toBe(false);
+  });
+
+  it('allows only quantities which can be counted exactly', async () => {
+    expect(await accepts(100, 9999999.99999999)).toBe(true);
+    expect(await accepts(100, 10000000)).toBe(true);
+    expect(await accepts(100, 10000000.00000001)).toBe(false);
+    // the largest one: the smallest possible trade is still subtracted
+    expect((10000000 - 0.00000001).toFixed(8)).toBe('9999999.99999999');
   });
 });

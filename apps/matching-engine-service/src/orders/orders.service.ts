@@ -26,6 +26,9 @@ export class OrdersService {
   // one queue per instrument, tasks run one by one
   private readonly queues = new Map<string, Promise<unknown>>();
 
+  // requests take their place in an instrument queue one after another
+  private intake: Promise<unknown> = Promise.resolve();
+
   // newest order time per instrument, to keep arrival order strict
   private readonly lastTimes = new Map<string, number>();
 
@@ -42,23 +45,46 @@ export class OrdersService {
     return result;
   }
 
-  submitOrder(dto: SubmitOrderDto, ownerId: string): Promise<PublicTrade[]> {
-    return this.runExclusive(dto.instrument, async () => {
-      await this.claim(dto.instrument);
-      return this.processOrder(dto, ownerId);
+  // Puts the task into its instrument queue in the order the requests came.
+  // A cancel has to read the db to learn the instrument: later requests wait
+  // for that read (not for the work itself), so they cannot overtake it
+  private enqueue<T>(
+    findInstrument: () => Promise<string> | string,
+    task: (instrument: string) => Promise<T>,
+  ): Promise<T> {
+    const placed = this.intake.then(async () => {
+      const instrument = await findInstrument();
+      // wrapped, so the intake does not wait until the task is done
+      return { done: this.runExclusive(instrument, () => task(instrument)) };
     });
+    // a failed lookup must not stop the others
+    this.intake = placed.catch(() => undefined);
+    return placed.then(({ done }) => done);
   }
 
-  async cancelOrder(orderId: string, ownerId: string): Promise<void> {
-    // find the order first: its instrument tells us which queue to use
+  submitOrder(dto: SubmitOrderDto, ownerId: string): Promise<PublicTrade[]> {
+    return this.enqueue(
+      () => dto.instrument,
+      async () => {
+        await this.claim(dto.instrument);
+        return this.processOrder(dto, ownerId);
+      },
+    );
+  }
+
+  cancelOrder(orderId: string, ownerId: string): Promise<void> {
+    // the order's instrument tells us which queue to use
     // (we do not trust an instrument sent by the client)
-    const order = await this.orders.findOne({ where: { id: orderId, ownerId } });
-    if (!order) {
-      throw new NotFoundException('Order not found');
-    }
-    return this.runExclusive(order.instrument, async () => {
-      await this.claim(order.instrument);
-      return this.processCancel(order.instrument, orderId, ownerId);
+    const findInstrument = async () => {
+      const order = await this.orders.findOne({ where: { id: orderId, ownerId } });
+      if (!order) {
+        throw new NotFoundException('Order not found');
+      }
+      return order.instrument;
+    };
+    return this.enqueue(findInstrument, async (instrument) => {
+      await this.claim(instrument);
+      return this.processCancel(instrument, orderId, ownerId);
     });
   }
 

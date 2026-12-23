@@ -9,13 +9,23 @@ import { InstrumentOwnershipService } from '../src/locks/instrument-ownership.se
 // faster than the previous one: without the queue later orders would finish first
 function createService() {
   let delay = 40;
+  const rows = new Map<string, Order>();
   const fakeRepo = {
     create: (order: Partial<Order>) => order,
     save: jest.fn(async (order: Partial<Order>) => {
       delay = Math.max(1, delay - 5);
       await new Promise((resolve) => setTimeout(resolve, delay));
+      for (const saved of ([] as Partial<Order>[]).concat(order)) {
+        rows.set(saved.id as string, { ...saved } as Order);
+      }
       return order;
     }),
+    findOne: async ({ where }: { where: { id: string } }) => {
+      // reading takes time too: a later request must not get in front meanwhile
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      const found = rows.get(where.id);
+      return found ? { ...found } : null;
+    },
   };
 
   const orderBook = new OrderBookService();
@@ -29,7 +39,7 @@ function createService() {
         work(fakeRepo, { insert: jest.fn() }),
     } as unknown as InstrumentOwnershipService,
   );
-  return { service, orderBook };
+  return { service, orderBook, rows };
 }
 
 type NewOrder = [owner: string, side: 'buy' | 'sell', price: number, quantity: number];
@@ -146,5 +156,34 @@ describe('submitOrder concurrency', () => {
     const snapshot = orderBook.snapshot('ABC');
     expect(snapshot.asks).toHaveLength(0);
     expect(snapshot.bids).toHaveLength(1);
+  });
+
+  it('cancels before a buy which came after the cancel', async () => {
+    const { service, orderBook, rows } = createService();
+    await service.submitOrder({ instrument: 'ABC', side: 'sell', price: 100, quantity: 1 }, 'alice');
+    const [orderId] = rows.keys();
+
+    const cancel = service.cancelOrder(orderId, 'alice');
+    const buy = service.submitOrder(
+      { instrument: 'ABC', side: 'buy', price: 100, quantity: 1 },
+      'bob',
+    );
+
+    await expect(cancel).resolves.toBeUndefined();
+    await expect(buy).resolves.toEqual([]);
+    expect(bookOf(orderBook)).toEqual({ bids: ['bob 100.00 x 1'], asks: [] });
+  });
+
+  it('goes on after a cancel of an order which does not exist', async () => {
+    const { service } = createService();
+
+    const cancel = service.cancelOrder('no-such-order', 'alice');
+    const sell = service.submitOrder(
+      { instrument: 'ABC', side: 'sell', price: 100, quantity: 1 },
+      'bob',
+    );
+
+    await expect(cancel).rejects.toThrow('Order not found');
+    await expect(sell).resolves.toEqual([]);
   });
 });

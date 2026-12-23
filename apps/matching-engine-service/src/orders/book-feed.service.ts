@@ -4,6 +4,7 @@ import { BookDepth, PublicTrade } from './order-book.types';
 
 const CHANNEL = 'book-feed';
 const TRADES_CHANNEL = 'trade-feed';
+const RETRY_MS = 1000;
 // published by settlement-service (trade-consumer.service.ts)
 const WALLET_CHANNEL = 'wallet-feed';
 
@@ -26,6 +27,9 @@ export class BookFeedService implements OnApplicationShutdown {
   // a subscribed Redis connection cannot run other commands
   private readonly subscriber = createClient();
 
+  // books which could not be published yet, only the newest one per instrument
+  private readonly unsent = new Map<string, BookDepth>();
+
   // not awaited: the order is already saved, a feed problem must not fail it
   publish(instrument: string, depth: BookDepth): void {
     this.client
@@ -38,7 +42,24 @@ export class BookFeedService implements OnApplicationShutdown {
         CHANNEL,
         JSON.stringify({ instrument, depth }),
       )
-      .catch((err: Error) => this.logger.warn(`Cannot publish ${instrument}: ${err.message}`));
+      .catch((err: Error) => {
+        this.logger.warn(`Cannot publish ${instrument}: ${err.message}`);
+        this.publishLater(instrument, depth);
+      });
+  }
+
+  // otherwise the last change would stay unseen until somebody trades again
+  private publishLater(instrument: string, depth: BookDepth): void {
+    const waiting = this.unsent.get(instrument);
+    if (waiting && waiting.seq >= depth.seq) return;
+    this.unsent.set(instrument, depth);
+    if (waiting) return; // a retry is planned already
+    setTimeout(() => {
+      const newest = this.unsent.get(instrument);
+      this.unsent.delete(instrument);
+      // an older book is refused by the script, so a late retry does no harm
+      if (newest && this.client.status !== 'end') this.publish(instrument, newest);
+    }, RETRY_MS).unref();
   }
 
   // new deals for the live list; nothing is stored, the db has the history

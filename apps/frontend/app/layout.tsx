@@ -16,6 +16,7 @@ export default function RootLayout({
           <Link href="/orderbook">Книга заявок</Link>
           <Link href="/orders">Подати заявку</Link>
           <Link href="/my-orders">Мої заявки</Link>
+          <Link href="/wallet">Гаманець</Link>
           <Link href="/status">Стан</Link>
           <Link href="/login">Вхід</Link>
         </nav>

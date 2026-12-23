@@ -12,6 +12,8 @@ export const tradeStream = (instrument: string) => `trades:${instrument}`;
 
 export const GROUP = 'settlement';
 export const DEAD_STREAM = 'trades-dead'; // messages we cannot understand
+// tells the engines whose balance changed (book-feed.service.ts listens)
+export const WALLET_CHANNEL = 'wallet-feed';
 const CONSUMER = 'settlement-1'; // fixed: after a restart we get our unfinished messages
 const EVERY_MS = 500;
 
@@ -113,6 +115,8 @@ export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
             tradeId: trade.tradeId,
           });
         }
+        // also for a repeat: we could have stopped before telling the first time
+        await this.announce(trade);
       } catch (err) {
         count('trades_retried_total');
         this.logger.warn({
@@ -126,6 +130,13 @@ export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
     }
     await this.redis.xack(stream, GROUP, id);
     return true;
+  }
+
+  // only "look again", no amounts; a lost signal must not repeat the trade
+  private async announce({ buyerId, sellerId }: SettleTradeDto): Promise<void> {
+    await this.redis
+      .publish(WALLET_CHANNEL, JSON.stringify({ userIds: [buyerId, sellerId] }))
+      .catch((err: Error) => this.logger.warn(`Cannot announce balances: ${err.message}`));
   }
 
   private async parse(payload: string): Promise<SettleTradeDto | null> {

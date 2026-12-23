@@ -1,0 +1,74 @@
+import { ExecutionContext } from '@nestjs/common';
+import { randomUUID } from 'crypto';
+import Redis from 'ioredis';
+import { TradeConsumerService, TRADE_INSTRUMENTS, WALLET_CHANNEL, tradeStream } from '../src/trades/trade-consumer.service';
+import { TradesService } from '../src/trades/trades.service';
+import { InternalSecretGuard, SECRET_HEADER } from '../src/wallets/internal-secret.guard';
+
+const request = (secret?: string) =>
+  ({
+    switchToHttp: () => ({ getRequest: () => ({ headers: { [SECRET_HEADER]: secret } }) }),
+  }) as unknown as ExecutionContext;
+
+describe('wallet access', () => {
+  const guard = new InternalSecretGuard();
+  afterEach(() => delete process.env.WALLET_SECRET);
+
+  it('lets in only who knows the secret', () => {
+    process.env.WALLET_SECRET = 'right';
+
+    expect(guard.canActivate(request('right'))).toBe(true);
+    expect(() => guard.canActivate(request('wrong'))).toThrow();
+    expect(() => guard.canActivate(request())).toThrow();
+  });
+
+  it('lets in nobody if no secret is set', () => {
+    expect(() => guard.canActivate(request(''))).toThrow();
+  });
+});
+
+// needs a real Redis
+describe('balance signal', () => {
+  const redis = new Redis({ port: Number(process.env.REDIS_PORT ?? 6379) });
+  const listener = redis.duplicate();
+  const instrument = `T${randomUUID().slice(0, 8).toUpperCase()}`;
+  // false = the trade was settled before
+  const consumer = new TradeConsumerService({ settle: async () => false } as unknown as TradesService);
+
+  afterAll(async () => {
+    await redis.del(tradeStream(instrument));
+    await redis.srem(TRADE_INSTRUMENTS, instrument);
+    await consumer.onModuleDestroy();
+    redis.disconnect();
+    listener.disconnect();
+  });
+
+  it('names the buyer and the seller, also for a repeated trade', async () => {
+    const [buyerId, sellerId] = [randomUUID(), randomUUID()];
+    const messages: string[] = [];
+    listener.on('message', (_, message) => messages.push(message));
+    await listener.subscribe(WALLET_CHANNEL);
+
+    await redis.sadd(TRADE_INSTRUMENTS, instrument);
+    await redis.xadd(
+      tradeStream(instrument),
+      '*',
+      'trade',
+      JSON.stringify({
+        tradeId: randomUUID(),
+        instrument,
+        buyOrderId: randomUUID(),
+        sellOrderId: randomUUID(),
+        buyerId,
+        sellerId,
+        price: '1.00',
+        quantity: '1.00000000',
+        executedAt: new Date().toISOString(),
+      }),
+    );
+    await consumer.consume();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(messages.map((m) => JSON.parse(m))).toContainEqual({ userIds: [buyerId, sellerId] });
+  });
+});

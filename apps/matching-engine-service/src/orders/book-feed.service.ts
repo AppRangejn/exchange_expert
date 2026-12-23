@@ -4,6 +4,8 @@ import { BookDepth, PublicTrade } from './order-book.types';
 
 const CHANNEL = 'book-feed';
 const TRADES_CHANNEL = 'trade-feed';
+// published by settlement-service (trade-consumer.service.ts)
+const WALLET_CHANNEL = 'wallet-feed';
 
 // store and announce as one step, and never let an older book replace a newer one
 const PUBLISH_SCRIPT = `
@@ -59,9 +61,18 @@ export class BookFeedService implements OnApplicationShutdown {
     await this.listen(TRADES_CHANNEL, ({ instrument, trades }) => listener(instrument, trades));
   }
 
+  async onWallets(listener: (userIds: string[]) => void): Promise<void> {
+    await this.listen(WALLET_CHANNEL, ({ userIds }) => listener(userIds));
+  }
+
   private async listen(
     channel: string,
-    handle: (message: { instrument: string; depth: BookDepth; trades: PublicTrade[] }) => void,
+    handle: (message: {
+      instrument: string;
+      depth: BookDepth;
+      trades: PublicTrade[];
+      userIds: string[];
+    }) => void,
   ): Promise<void> {
     this.subscriber.on('message', (from, message) => {
       if (from === channel) handle(JSON.parse(message));

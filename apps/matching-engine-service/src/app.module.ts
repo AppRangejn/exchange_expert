@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from './auth/auth.module';
 import { OrdersModule } from './orders/orders.module';
+import { WalletModule } from './wallet/wallet.module';
 import { User } from './auth/entities/user.entity';
 import { Order } from './orders/entities/order.entity';
 import { InstrumentOwner } from './orders/entities/instrument-owner.entity';
@@ -23,6 +24,7 @@ import { TradeRecord } from './orders/entities/trade.entity';
     }),
     AuthModule,
     OrdersModule,
+    WalletModule,
   ],
 })
 export class AppModule {}

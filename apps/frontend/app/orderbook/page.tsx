@@ -21,7 +21,9 @@ interface Trade {
   executedAt: string;
 }
 
-const INSTRUMENT = 'ABC';
+const DEFAULT_INSTRUMENT = 'ABC';
+// the same rule as in the engine
+const INSTRUMENT_PATTERN = /^[A-Z0-9]{1,12}$/;
 const SHOWN_TRADES = 20;
 
 // the history and live trades may overlap, so merge by id, newest first
@@ -33,6 +35,38 @@ function mergeTrades(old: Trade[] | null, incoming: Trade[]): Trade[] {
 }
 
 export default function OrderBookPage() {
+  const [instrument, setInstrument] = useState(DEFAULT_INSTRUMENT);
+  const [typed, setTyped] = useState(DEFAULT_INSTRUMENT);
+  const [inputError, setInputError] = useState<string | null>(null);
+
+  function show(e: React.FormEvent) {
+    e.preventDefault();
+    const name = typed.trim().toUpperCase();
+    if (!INSTRUMENT_PATTERN.test(name)) {
+      setInputError('Лише латинські літери й цифри, до 12 символів');
+      return;
+    }
+    setInputError(null);
+    setTyped(name);
+    setInstrument(name);
+  }
+
+  return (
+    <main style={{ maxWidth: 480, margin: '60px auto' }}>
+      <h1>Order Book — {instrument}</h1>
+      <form onSubmit={show}>
+        <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Інструмент" />{' '}
+        <button type="submit">Показати</button>
+      </form>
+      {inputError && <p>{inputError}</p>}
+      {/* a new key = a new component: nothing is left from the previous instrument */}
+      <LiveBook key={instrument} instrument={instrument} />
+    </main>
+  );
+}
+
+// its own connection, so updates of another instrument cannot arrive here
+function LiveBook({ instrument }: { instrument: string }) {
   // null = still loading
   const [book, setBook] = useState<BookState | null>(null);
   const [trades, setTrades] = useState<Trade[] | null>(null);
@@ -50,7 +84,7 @@ export default function OrderBookPage() {
 
     socket.on('connect', () => {
       setError(null);
-      socket.emit('subscribe', INSTRUMENT);
+      socket.emit('subscribe', instrument);
     });
     // always accepted: after a server restart the numbering starts over
     socket.on('snapshot', (data: BookState) => {
@@ -64,7 +98,7 @@ export default function OrderBookPage() {
         // we missed something: ask for the full book again
         lastSeq = null;
         setStatus('stale');
-        socket.emit('subscribe', INSTRUMENT);
+        socket.emit('subscribe', instrument);
         return;
       }
       lastSeq = data.seq;
@@ -82,14 +116,14 @@ export default function OrderBookPage() {
     });
     // the server may be unable to answer (owner is changing): ask again
     const retry = setInterval(() => {
-      if (socket.connected && lastSeq === null) socket.emit('subscribe', INSTRUMENT);
+      if (socket.connected && lastSeq === null) socket.emit('subscribe', instrument);
     }, 2000);
 
     return () => {
       clearInterval(retry);
       socket.disconnect();
     };
-  }, []);
+  }, [instrument]);
 
   function levels(title: string, rows: Level[]) {
     return (
@@ -111,8 +145,7 @@ export default function OrderBookPage() {
   }
 
   return (
-    <main style={{ maxWidth: 480, margin: '60px auto' }}>
-      <h1>Order Book — {INSTRUMENT}</h1>
+    <>
       <p>Статус з&apos;єднання: {status}</p>
       {error && <p>{error}</p>}
       {book === null ? (
@@ -137,6 +170,6 @@ export default function OrderBookPage() {
           ))}
         </ul>
       )}
-    </main>
+    </>
   );
 }

@@ -5,6 +5,7 @@ import {
   HttpStatus,
   Injectable,
   OnApplicationShutdown,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import Redis from 'ioredis';
 import { isFromOtherEngine } from './owner-forwarder';
@@ -35,7 +36,13 @@ export class OrderRateLimitGuard implements CanActivate, OnApplicationShutdown {
 
     const second = Math.floor(Date.now() / 1000);
     const key = `rate:orders:${req.user.userId}:${second}`;
-    const count = (await this.redis.eval(COUNT_SCRIPT, 1, key)) as number;
+    let count: number;
+    try {
+      count = (await this.redis.eval(COUNT_SCRIPT, 1, key)) as number;
+    } catch {
+      // without the counter the limit cannot be checked: refuse, "try again"
+      throw new ServiceUnavailableException('Біржа зараз недоступна, спробуйте ще');
+    }
     if (count > this.limit) {
       context.switchToHttp().getResponse().setHeader('Retry-After', '1');
       throw new HttpException('Забагато заявок, спробуйте за секунду', HttpStatus.TOO_MANY_REQUESTS);

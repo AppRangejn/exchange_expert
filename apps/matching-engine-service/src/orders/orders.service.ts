@@ -93,7 +93,13 @@ export class OrdersService {
     return this.orders.find({ where: { ownerId }, order: { createdAt: 'DESC' }, take: 100 });
   }
 
-  getDepth(instrument: string) {
+  async getDepth(instrument: string) {
+    // Reading must not create anything. Anybody can ask for a book, and owning
+    // an instrument costs a Redis key, a timer and a db row. A name with no
+    // orders has an empty book, the first order will claim it
+    if (!(await this.orders.exists({ where: { instrument } }))) {
+      return { seq: 0, bids: [], asks: [] };
+    }
     return this.runExclusive(instrument, async () => {
       await this.claim(instrument);
       return this.orderBook.depth(instrument);

@@ -4,6 +4,8 @@ export type OrderSide = 'buy' | 'sell';
 export type OrderStatus = 'open' | 'partially_filled' | 'filled' | 'cancelled';
 
 @Entity('orders')
+// loading the book of an instrument, and checking that it exists
+@Index(['instrument', 'status'])
 export class Order {
   @PrimaryGeneratedColumn('uuid')
   id: string;

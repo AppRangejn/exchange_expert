@@ -3,6 +3,9 @@
 import { useState } from 'react';
 import { TICKERS } from '@/lib/instruments';
 
+// people here often type a comma: "230,5" means 230.5
+const toNumber = (text: string) => Number(text.replace(',', '.'));
+
 export default function OrdersPage() {
   const [instrument, setInstrument] = useState(TICKERS[0]);
   const [side, setSide] = useState<'buy' | 'sell'>('buy');
@@ -10,8 +13,14 @@ export default function OrdersPage() {
   const [quantity, setQuantity] = useState('');
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
 
+  // while an order is on its way the button is off: a double click must not
+  // place two orders
+  const [sending, setSending] = useState(false);
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (sending) return;
+    setSending(true);
     setResult(null);
     try {
       const res = await fetch('/api/orders', {
@@ -20,8 +29,8 @@ export default function OrdersPage() {
         body: JSON.stringify({
           instrument,
           side,
-          price: Number(price),
-          quantity: Number(quantity),
+          price: toNumber(price),
+          quantity: toNumber(quantity),
         }),
       });
       const data = await res.json();
@@ -31,6 +40,8 @@ export default function OrdersPage() {
       setResult({ ok: true, text: `Заявку прийнято. Угод: ${trades.length}` });
     } catch (err) {
       setResult({ ok: false, text: (err as Error).message });
+    } finally {
+      setSending(false);
     }
   }
 
@@ -41,7 +52,10 @@ export default function OrdersPage() {
         <form className="stack" onSubmit={onSubmit}>
           <label>
             Інструмент
-            <input value={instrument} onChange={(e) => setInstrument(e.target.value)} />
+            <input
+              value={instrument}
+              onChange={(e) => setInstrument(e.target.value.toUpperCase())}
+            />
           </label>
           <div className="row">
             {TICKERS.map((t) => (
@@ -74,7 +88,9 @@ export default function OrdersPage() {
               inputMode="decimal"
             />
           </label>
-          <button type="submit">Подати</button>
+          <button type="submit" disabled={sending}>
+            {sending ? 'Відправляємо…' : 'Подати'}
+          </button>
         </form>
         {result && <p className={`message ${result.ok ? 'ok' : 'error'}`}>{result.text}</p>}
       </div>

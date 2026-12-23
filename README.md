@@ -1,89 +1,210 @@
 # Mini Exchange
 
-Маленька біржа для тестового завдання (`Завдання.md`). Можна зареєструватись,
-купувати й продавати, бачити книгу заявок і угоди наживо.
+A small exchange. Users place limit orders to buy and sell, the matching engine
+connects buyers with sellers, and the settlement service moves money and
+instruments between their wallets.
 
-## Що вже працює
+| Part | Folder | What it does |
+|---|---|---|
+| Matching engine (NestJS, 2 instances) | `apps/matching-engine-service` | login, orders, order book, WebSocket |
+| Settlement (NestJS) | `apps/settlement-service` | wallets, ledger, reconciliation |
+| Frontend (Next.js) | `apps/frontend` | pages for the user |
+| PostgreSQL, Redis | `docker-compose.yml` | data, locks, queue |
 
-- **Біржа** (`apps/matching-engine-service`): приймає заявки, зводить покупця з
-  продавцем і дає скасувати свою заявку. Серверів два: якщо один падає, другий
-  підхоплює роботу. Один користувач може подати не більше 10 заявок за секунду.
-- **Гроші** (`apps/settlement-service`): після угоди переводить гроші й товар між
-  гаманцями, причому рівно один раз. Перевірити, чи все сходиться, можна тут:
-  `GET /trades/reconciliation`.
-- **Сайт** (`apps/frontend`): вхід і реєстрація, подача заявки, мої заявки зі
-  скасуванням, книга заявок і останні угоди, які оновлюються самі.
-
-## Що ще не зроблено
-
-- Логи з номером запиту, `/metrics`, панель стану, Swagger і CI.
-- Перед заявкою не перевіряється, чи вистачає грошей, тому баланс може піти в мінус.
-- Звірка бачить тільки проведені угоди, а не ті, що ще чекають у черзі.
-- Через 15 хвилин треба входити знову.
-- Ліміт рахується по секундах, тож на межі двох секунд може пройти до 20 заявок.
-  Вхід з паролем не обмежений.
-- `FORWARD_SECRET` у `.env.example` годиться тільки для запуску на своєму комп'ютері.
-
-## Як запустити
+## How to run
 
 ```bash
 docker compose up --build
 ```
 
-- сайт: http://localhost:3000
-- біржа: http://localhost:3001 (другий сервер: 3011)
-- розрахунки: http://localhost:3002
+- Website: http://localhost:3000
+- Engines: http://localhost:3001 and http://localhost:3011
+- Settlement: http://localhost:3002
+- API docs (Swagger): http://localhost:3001/docs and http://localhost:3002/docs
 
-## Як запустити тести
+Demo data (needs Node 18+):
+
+```bash
+node scripts/seed-demo.mjs
+```
+
+It creates `alice.demo@example.com` and `bob.demo@example.com`
+(password `demo-password-123`) and places orders for AAPL, TSLA and BTC.
+To use two users at the same time, open the second one in a private window.
+
+The secrets in `.env.example` are only for running on your own computer.
+
+### Tests
 
 ```bash
 docker compose up -d exchange-db redis
-cd apps/matching-engine-service && npm test
-cd ../settlement-service && npm test
+cd apps/matching-engine-service && npm ci && npm test
+cd ../settlement-service && npm install && npm test
 ```
 
-## Знайдені проблеми та що зроблено
+CI (GitHub Actions) runs lint, type check, tests and build on every push and
+pull request.
 
-1. Тест self-trade завжди проходив (перевіряв лише toBeTruthy) — тепер перевіряє, що угод немає і обидві заявки лишаються в книзі.
-2. IDOR: будь-хто міг скасувати чужу заявку — тепер скасування шукає заявку за id і власником, чужа дає 404.
-3. Race condition: дві одночасні заявки працювали зі старим знімком книги і виконували одну заявку двічі — тепер заявки одного інструмента йдуть через чергу по одній.
-4. Скасування брало інструмент з query-параметра, тож підміна лишала заявку в книзі — тепер інструмент береться зі збереженої заявки.
-5. Заявка, що вже стояла в книзі, після угоди не оновлювалась у базі (лишалась open), а виконану заявку можна було скасувати — тепер обидві сторони зберігаються разом, скасування виконаної дає 409.
-6. Сайт мовчки відставав від книги: розсилка ніколи не викликалась, оновлення не мали номерів, а всім віддавались чужі заявки з ownerId — тепер книга розсилається після кожної зміни з номером seq, при пропуску сайт просить повний знімок, назовні йдуть тільки ціни й обсяги.
-7. docker compose up не збирав фронтенд (неекранований апостроф), а без .dockerignore в образ потрапляли локальні node_modules — виправлено обидва.
-8. Redis-блокування не мало терміну дії, звільнялось двома окремими кроками і не було підключене — тепер ключ живе 10 секунд і продовжується власником, старий власник блокується номером (epoch) у базі, чужий сервер пересилає заявку власнику. Простій при падінні власника — близько 10 секунд.
-9. Угоди ніде не зберігались, тільки повертались у відповіді — тепер записуються в таблицю trades в одній транзакції із заявками.
-10. Угоди не передавались у settlement-service — тепер двигун відправляє їх у Redis Streams (окрема черга на інструмент); поки Redis не прийняв угоду, вона чекає в базі.
-11. Розрахунок угод не був реалізований — тепер settlement-service рухає гроші й інструмент між гаманцями рівно один раз за tradeId і має звірку GET /trades/reconciliation.
-12. POST /trades/settle зі стартового коду був відкритий без авторизації, тобто будь-хто міг рухати гроші — прибрано, угоди приходять тільки через чергу.
-13. Двигун приймав ціну 0.001, кількість 1e-9 (записувались як 0) і величезні значення, які settlement відхиляв: угода була, а гроші не рухались — тепер такі заявки дають 400.
-14. Сайт надсилав заявку без токена, тож із форми нічого не подавалось, а будь-яка помилка ставала 400 — тепер є вхід (токен у httpOnly cookie) і справжні коди помилок.
-15. Скасування обнуляло залишок, тож частково виконана заявка виглядала повністю виконаною, а скасування з кривим id давало 500 — тепер залишок зберігається, а id перевіряється (400).
-16. Одна людина могла завалити біржу купою заявок — тепер можна не більше 10 за секунду (рахунок спільний для обох серверів), а далі приходить відповідь 429 «забагато запитів».
+## Data path
 
+```
+order (HTTP)
+  -> matching engine   saves orders and trades in one database transaction
+  -> publisher         sends each new trade to the queue
+  -> Redis Stream      one stream per instrument
+  -> settlement        moves money and instruments, once per trade
+  -> Redis Pub/Sub     "these two balances changed"
+  -> WebSocket         the wallet page loads the new balance
+```
 
+## Order book consistency
 
-- **CI**: GitHub після кожного push перевіряє лінт, типи, тести й збірку.
-- **Логи**: кожна заявка отримує номер (trace ID), за яким видно весь шлях: заявка, угода, гроші. Номер приходить у відповіді в заголовку `x-trace-id`.
-- **Моніторинг**: кожен сервер віддає лічильники за адресою `/metrics`, а на
-  сторінці `/status` видно, чи працюють сервери, хто веде який інструмент, чи є
-  угоди в черзі та чи сходяться гроші. Лічильники після перезапуску починаються з 0.
-  **Опис API** (Swagger): http://localhost:3001/docs і http://localhost:3002/docs.
+**Only one engine works with an instrument at a time (single writer).**
 
-  - Один вхід на людину: вхід з другого пристрою завершує сесію на першому.
+- The owner keeps the book in memory and handles the orders of one instrument
+  one by one, in the order it receives them. So two orders can never use the
+  same old book.
+- Better price goes first. With the same price, the older order goes first.
+- A user's own orders are never matched with each other.
+- An engine that is not the owner forwards the request to the owner.
+- The new order, the changed orders and the trades are saved in one
+  transaction. The book in memory changes only after that.
 
-## Chaos-тест
+The order book does not depend on the queue. The queue only carries finished
+trades to settlement.
+
+Every book update has a sequence number. If the website sees a gap or
+reconnects, it asks for a full snapshot and shows the status `stale` or
+`reconnecting`.
+
+## Failover
+
+- The owner holds a Redis key `owner:<instrument>` with a TTL of 10 seconds and
+  renews it every 3.3 seconds.
+- If the owner dies, the key expires. The next request for this instrument on
+  another engine takes the key, loads the open orders from the database and
+  continues.
+- **Downtime: up to about 10 seconds** (about 8 seconds in the chaos test).
+  In this time new orders get error 503. On a normal shutdown the engine
+  releases its keys at once.
+- This is true for the API. The website uses only the first engine and does not
+  switch to the second one.
+
+**Split brain** (an old owner does not know that it lost the key): every new
+owner gets a bigger number (epoch) in the database. Each write checks this
+number in the same transaction, so the old owner cannot write anything.
+
+**Lost or repeated orders:** an accepted order is already in the database, so it
+is not lost. An order refused with 503 is not saved. If the owner does not
+answer a forwarded request, the client gets 504: the order may or may not be
+saved, so the user should check "My orders" before sending it again.
+
+## Exactly-once settlement
+
+The queue may deliver a trade more than once, but the money moves only once:
+
+1. The publisher marks a trade as sent only after Redis accepted it. After a
+   crash it can send the trade again, but it cannot lose it.
+2. The consumer confirms a message (`XACK`) only after the money has moved.
+3. The trade ID is the primary key of `settled_trades`. It is inserted in the
+   same transaction as the money movement. A repeated trade inserts nothing and
+   is ignored.
+4. The ledger is double-entry: every movement has an opposite one.
+
+A message that cannot be read goes to the `trades-dead` stream. To check the
+money: `GET http://localhost:3002/trades/reconciliation`.
+
+Indexes: orders by owner; trades by buyer, seller, time and publish state;
+settled trades by time; ledger entries by user and by trade.
+
+## Why Redis
+
+One tool does three jobs (owner locks, trade queue, live signals), so there is
+less to run. Kafka or RabbitMQ would add one more service, and this project
+does not need their scale. Redis writes every change to disk (`appendfsync
+always`), so queued trades survive a restart.
+
+**Order guarantees:** a Redis Stream keeps messages in the order they were
+added. There is one stream per instrument, only one publisher works at a time,
+and the consumer stops at the first failed message. The publisher sends trades
+by their time. Trades with the same millisecond (for example, from one big
+order) have no fixed order between them. This does not change any balance,
+because settlement only adds and subtracts.
+
+## Security and monitoring
+
+- JWT access and refresh tokens. Users can cancel only their own orders and see
+  only their own wallet.
+- Input is validated: price 0.01 to 1,000,000,000, quantity up to 10,000,000.
+  At most 10 orders per second for one user.
+- JSON logs with one trace ID from the order to the money movement.
+- `/metrics` on the engines and settlement, and the `/status` page on the
+  website.
+
+## Problems found
+
+Problems 1-14 were in the starter code. Problem 15 was in my own change.
+
+| # | Problem | How it was fixed | Proof |
+|---|---|---|---|
+| 1 | The self-trade test always passed (`toBeTruthy`) | It now checks that there are no trades and both orders stay | `self-trade.spec.ts` |
+| 2 | Anyone could cancel another user's order | The order is searched by ID and owner; other orders give 404 | `cancel-order.spec.ts` |
+| 3 | Two orders at the same time used the same old book, so one order was filled twice | One queue per instrument | `concurrency.spec.ts` |
+| 4 | A later buy order could overtake a cancel and trade with the cancelled order | Orders and cancels take their place in the queue as they arrive | `concurrency.spec.ts` |
+| 5 | Cancel took the instrument from the URL, so a wrong value left the order in the book | The instrument is read from the saved order | the parameter was removed |
+| 6 | A waiting order was not updated in the database after a trade | All changed orders are saved together | `fill-persistence.spec.ts` |
+| 7 | Cancel set the remaining quantity to 0, so the order looked fully filled | The remaining quantity is kept | `fill-persistence.spec.ts` |
+| 8 | After a restart the book was empty, but open orders stayed in the database | The new owner loads open orders from the database | chaos test |
+| 9 | The website did not get book updates and could not notice it; the book showed other users' IDs | Updates after every change with sequence numbers; only price and quantity are public | `live-book.spec.ts` |
+| 10 | The Redis lock had no TTL, release was not atomic, and the lock was not used | TTL, renewal, Lua scripts, epoch in the database | `redis-lock.spec.ts`, `ownership.spec.ts` |
+| 11 | `POST /trades/settle` had no authorization, so anyone could move money once settlement worked | Removed; trades come only from the queue | the route was removed |
+| 12 | No sensible limits for price and quantity; big numbers lost precision | Limits, error 400 | `order-limits.spec.ts` |
+| 13 | The website did not send the token, and every error became 400 | Login page, real status codes | manual check in the browser |
+| 14 | `docker compose up` could not build the frontend | Fixed the code, added `.dockerignore` | CI job `docker` |
+| 15 | If the last book update was lost, the website stayed old | Publish is retried; the newest book is sent again every 5 seconds | `feed-recovery.spec.ts` |
+
+## Chaos test
 
 ```bash
-# піднятий ліміт потрібен, інакше тест упреться в 10 заявок за секунду
+# a higher limit, or the test stops at 10 orders per second
 ORDER_RATE_LIMIT=1000 docker compose up --build -d
 node scripts/chaos-test.mjs
 ```
 
-8 клієнтів шлють заявки на обидва двигуни, на 5-й секунді власника інструмента вбивають (`docker compose kill`), на 25-й запускають назад. Після цього перевіряється: прийняті заявки не загублені й не подвоєні, виконаний обсяг дорівнює сумі угод, кожна угода проведена рівно раз, гаманці й звірка сходяться, книга дорівнює відкритим заявкам у базі.
+8 clients send orders to both engines. At second 5 the owner of the instrument
+is killed (`docker compose kill`), at second 25 it is started again.
 
-**Результат:** 5 прогонів по ~2500 заявок пройшли, новий власник приймає заявки приблизно через 8 секунд. Без відновлення книги з бази тест падає.
+The test then checks that:
+- no accepted order is lost or doubled;
+- the filled quantity equals the sum of the trades;
+- every trade is settled exactly once, and the wallets are correct;
+- the order book equals the open orders in the database.
 
-**До виправлень** (початковий коміт, перевірено вручну): після перезапуску двигуна книга була порожня, хоча в базі лишались відкриті заявки, і зустрічна заявка не знаходила пару.
+**Before the fixes** (first commit, checked by hand): there was no failover.
+After a restart the book was empty, although open orders were still in the
+database, so a new order could not find its match.
 
-**Не перевіряється:** падіння Redis, Postgres і settlement-service під навантаженням.
+**After the fixes:** 5 runs with about 2,500 orders passed. The new owner
+accepted orders after about 8 seconds. Without loading the book from the
+database, this test fails.
+
+**Not tested:** failure of Redis, PostgreSQL or settlement under load.
+
+## Not done, or what I would do differently
+
+- **No load balancer.** The website talks only to the first engine. If it dies,
+  the second engine takes over the instruments, but only its API (port 3011)
+  can be used.
+- No money check before an order, so a balance can be negative.
+- No idempotency key for orders, so sending again after 504 can make a second
+  order.
+- The database schema is created by TypeORM `synchronize`. A real project needs
+  migrations.
+- Prices and quantities are JavaScript numbers with limits. Integers or a
+  decimal library would be safer.
+- Only one settlement instance is supported, and old queue messages are never
+  deleted.
+- Not protected enough for real use: `/status`, `/metrics` and reconciliation
+  need no login, CORS allows any site, login attempts are not limited, and up
+  to 20 orders can pass at the border of two seconds.
+- No automatic test for the frontend reconnect logic.

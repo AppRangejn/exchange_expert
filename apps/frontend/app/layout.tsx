@@ -2,7 +2,7 @@ import Link from 'next/link';
 import './globals.css';
 
 export const metadata = {
-  title: 'Mini Exchange — starter',
+  title: 'Mini Exchange',
 };
 
 export default function RootLayout({

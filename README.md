@@ -170,8 +170,8 @@ only adds and subtracts.
 
 ## Problems found
 
-Problems 1-14 and 21 were in the starter code. Problems 15-20 were in my own
-changes.
+Problems 1-14 and 21 were in the starter code. Problems 15-20 and 22 were in my
+own changes.
 
 The five kinds of problems from the task are: concurrency (3, 4), the lock (10),
 another user's order (2), a website which is behind and does not know it (9),
@@ -200,6 +200,7 @@ and a test which always passed (1).
 | 19 | An order which filled about 7,000 small orders failed, and the small orders stayed in the book | Trades are inserted in parts inside one transaction | `trade-persistence.spec.ts` |
 | 20 | The website said "unavailable" after a lost answer, so the user could send the same order twice | 504 "check your orders" and a 10 s timeout | checked by hand |
 | 21 | Changing the websocket address had no effect in Docker | It is passed to the build of the image | checked by hand |
+| 22 | A wrong value like `ORDER_RATE_LIMIT=10/s` turned the limit off without any sign | The engine does not start and says which setting is wrong | `env.spec.ts` |
 
 ## Chaos test
 
@@ -225,9 +226,10 @@ After that the test checks that:
 After a restart the book was empty, but open orders were still in the database,
 so a new order could not find its match.
 
-**After the fixes:** runs with about 2,500 orders pass. The new owner accepts
-orders after about 8 seconds. If the new owner does not load the book from the
-database, this test fails.
+**After the fixes:** the test passes. One run sends about 2,500 orders and about
+1,500 of them are accepted; the others get error 503 or no answer while an engine
+is down. The new owner accepts orders after about 8 seconds. If the new owner
+does not load the book from the database, this test fails.
 
 **Also checked by hand:** the engine and settlement were killed while 2,000
 trades were in the queue, and all trades were settled one time. Redis and

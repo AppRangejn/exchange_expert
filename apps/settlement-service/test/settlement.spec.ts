@@ -12,6 +12,7 @@ import {
   tradeStream,
 } from '../src/trades/trade-consumer.service';
 import { TradesService } from '../src/trades/trades.service';
+import { WalletsController } from '../src/wallets/wallets.controller';
 
 // needs real Postgres and Redis: docker compose up -d exchange-db redis
 // everything happens in a temporary db schema, your data is not touched
@@ -89,6 +90,19 @@ describe('settlement', () => {
     await service.settle(trade(bob, alice));
 
     expect(await balances(bob)).toEqual({ $CASH: -30.03, ABC: 0.3 });
+  });
+
+  it('shows a wallet only its own balances', async () => {
+    const [buyer, seller] = [randomUUID(), randomUUID()];
+    await service.settle(trade(buyer, seller));
+    const wallets = new WalletsController(dataSource.getRepository(Wallet));
+
+    const mine = await wallets.balances(buyer);
+
+    expect(mine.map((b) => [b.asset, Number(b.balance)])).toEqual([
+      ['$CASH', -30.03],
+      ['ABC', 0.3],
+    ]);
   });
 
   it('reconciles, and notices a wallet changed by hand', async () => {

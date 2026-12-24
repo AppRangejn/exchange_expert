@@ -92,4 +92,35 @@ describe('matchOrder', () => {
 
     expect(result.trades[0].sellOrderId).toBe('sell-early');
   });
+
+  const sell = (id: string, price: string) =>
+    makeOrder({ id, ownerId: 'seller', side: 'sell', price });
+  const buy = (id: string, price: string) => makeOrder({ id, ownerId: 'buyer', side: 'buy', price });
+
+  it('takes the better price first, even from a later order', () => {
+    const asks = [sell('dear', '101.00'), sell('cheap', '100.00')];
+    const bids = [buy('low', '99.00'), buy('high', '100.00')];
+
+    const bought = matchOrder({ bids: [], asks }, buy('in', '101.00'));
+    const sold = matchOrder({ bids, asks: [] }, sell('in', '99.00'));
+
+    expect(bought.trades[0]).toMatchObject({ sellOrderId: 'cheap', price: '100.00' });
+    expect(sold.trades[0]).toMatchObject({ buyOrderId: 'high', price: '100.00' });
+  });
+
+  it('fills one order from several sellers and stops at its limit price', () => {
+    const asks = [sell('a', '100.00'), sell('b', '101.00'), sell('too-dear', '102.00')];
+    const incoming = makeOrder({
+      ownerId: 'buyer',
+      side: 'buy',
+      price: '101.00',
+      quantity: '2.50000000',
+    });
+
+    const result = matchOrder({ bids: [], asks }, incoming);
+
+    expect(result.trades.map((t) => t.sellOrderId)).toEqual(['a', 'b']);
+    expect(result.restingOrder?.remainingQuantity).toBe('0.50000000');
+    expect(result.updatedAsks.map((o) => o.id)).toEqual(['too-dear']);
+  });
 });

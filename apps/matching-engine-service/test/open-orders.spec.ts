@@ -11,6 +11,18 @@ function createService() {
   const repo = {
     create: (data: Order[]) => data,
     save: async (orders: Order[]) => orders.forEach((o) => rows.set(o.id, o)),
+    // where.status is In([...]), its list is in "value"
+    find: async (options: {
+      where: { ownerId: string; status: { value: string[] } };
+      take?: number;
+    }) =>
+      [...rows.values()]
+        .filter(
+          (o) =>
+            o.ownerId === options.where.ownerId && options.where.status.value.includes(o.status),
+        )
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .slice(0, options.take),
     count: async ({ where }: { where: { ownerId: string } }) =>
       [...rows.values()].filter(
         (o) => o.ownerId === where.ownerId && ['open', 'partially_filled'].includes(o.status),
@@ -56,5 +68,23 @@ describe('limit of waiting orders', () => {
     await service.submitOrder(order('sell', 20), 'bob');
 
     await expect(service.submitOrder(order('buy', 20), 'alice')).resolves.toHaveLength(1);
+  });
+
+  it('lists every waiting order and the last 100 finished ones, only of this user', async () => {
+    const { service, rows } = createService();
+    const add = (id: string, ownerId: string, status: Order['status'], at: number) =>
+      rows.set(id, { id, ownerId, status, createdAt: new Date(at) } as Order);
+    add('old-waiting', 'alice', 'open', 1);
+    for (let i = 0; i < 105; i += 1) add(`done-${i}`, 'alice', 'filled', 10 + i);
+    add('new-waiting', 'alice', 'partially_filled', 1000);
+    add('not-mine', 'bob', 'open', 2000);
+
+    const ids = (await service.listOwn('alice')).map((o) => o.id);
+
+    expect(ids).toHaveLength(102);
+    expect(ids[0]).toBe('new-waiting'); // newest first
+    expect(ids[ids.length - 1]).toBe('old-waiting'); // old, but still waiting
+    expect(ids).not.toContain('done-4');
+    expect(ids).not.toContain('not-mine');
   });
 });

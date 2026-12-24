@@ -137,5 +137,38 @@ describe('settlement', () => {
       const [unfinished] = (await redis.xpending(stream, 'settlement')) as [number];
       expect(unfinished).toBe(0);
     });
+
+    // here and not in its own file: two files would read the same queues at once
+    it('empties a long queue at once and does not make other instruments wait', async () => {
+      await consumer.onModuleDestroy();
+      const busy = `B${randomUUID().slice(0, 8).toUpperCase()}`;
+      const quiet = `Q${randomUUID().slice(0, 8).toUpperCase()}`;
+      const add = (name: string) =>
+        redis.xadd(
+          tradeStream(name),
+          '*',
+          'trade',
+          JSON.stringify({ ...trade(randomUUID(), randomUUID()), instrument: name }),
+        );
+      await redis.sadd(TRADE_INSTRUMENTS, busy, quiet);
+      for (let i = 0; i < 250; i += 1) await add(busy);
+      await add(quiet);
+
+      const settled: string[] = [];
+      const settle = async ({ instrument: name }: SettleTradeDto) => {
+        settled.push(name);
+        return true;
+      };
+      consumer = new TradeConsumerService({ settle } as unknown as TradesService);
+      await new Promise((resolve) => setTimeout(resolve, 200)); // connecting
+
+      await consumer.consumeBacklog();
+      await redis.del(tradeStream(busy), tradeStream(quiet));
+      await redis.srem(TRADE_INSTRUMENTS, busy, quiet);
+
+      expect(settled.filter((name) => name === busy)).toHaveLength(250);
+      // after at most one batch of the busy one, not after all 250
+      expect(settled.indexOf(quiet)).toBeLessThanOrEqual(100);
+    });
   });
 });

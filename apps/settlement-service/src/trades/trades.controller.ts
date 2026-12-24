@@ -1,12 +1,22 @@
-import { BadRequestException, Controller, Get, Query } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Query,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { TradesService } from './trades.service';
+import { Reconciliation, TradesService } from './trades.service';
 
 // trades arrive only through the queue: an open HTTP "settle" endpoint would
 // let anybody move money
 @ApiTags('trades')
 @Controller('trades')
 export class TradesController {
+  // the check is heavy and open to anybody: only one may run at a time, or
+  // settlement and the wallets have to wait for the database
+  private running: { range: string; result: Promise<Reconciliation> } | null = null;
+
   constructor(private readonly trades: TradesService) {}
 
   // totals only, no personal data
@@ -15,6 +25,7 @@ export class TradesController {
   @ApiQuery({ name: 'to', required: false, description: 'Now if empty' })
   @ApiResponse({ status: 200, description: 'ok is true when everything agrees' })
   @ApiResponse({ status: 400, description: 'from or to is not a date' })
+  @ApiResponse({ status: 503, description: 'Another range is being checked, try again' })
   @Get('reconciliation')
   reconcile(@Query('from') from?: string, @Query('to') to?: string) {
     const start = new Date(from ?? 0);
@@ -22,6 +33,17 @@ export class TradesController {
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
       throw new BadRequestException('from and to must be dates');
     }
-    return this.trades.reconcile(start, end);
+    // by the text of the request: an empty "to" is the same question each time
+    return this.oneAtATime(`${from ?? ''}|${to ?? ''}`, () => this.trades.reconcile(start, end));
+  }
+
+  private oneAtATime(range: string, check: () => Promise<Reconciliation>): Promise<Reconciliation> {
+    if (this.running) {
+      if (this.running.range === range) return this.running.result;
+      throw new ServiceUnavailableException('Another check is running, try again');
+    }
+    const result = check().finally(() => (this.running = null));
+    this.running = { range, result };
+    return result;
   }
 }

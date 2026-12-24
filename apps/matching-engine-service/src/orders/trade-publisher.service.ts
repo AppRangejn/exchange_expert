@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import Redis from 'ioredis';
-import { DataSource, IsNull } from 'typeorm';
+import { DataSource, In, IsNull } from 'typeorm';
 import { TradeRecord } from './entities/trade.entity';
 
 // one stream per instrument keeps the order of its trades
@@ -27,25 +27,32 @@ export class TradePublisherService implements OnModuleInit, OnModuleDestroy {
   });
   private timer?: NodeJS.Timeout;
   private running: Promise<unknown> | null = null;
+  private stopping = false;
 
   constructor(private readonly dataSource: DataSource) {}
 
   onModuleInit() {
     this.timer = setInterval(() => {
       if (this.running) return; // the previous round is still working
-      this.running = this.publishPending()
+      this.running = this.publishBacklog()
         .catch((err: Error) => this.logger.warn(`Cannot publish trades: ${err.message}`))
         .finally(() => (this.running = null));
     }, PUBLISH_EVERY_MS);
   }
 
   async onModuleDestroy() {
+    this.stopping = true; // a long backlog must not delay the shutdown
     clearInterval(this.timer);
     await this.running;
     this.redis.disconnect();
   }
 
-  // returns how many trades were sent
+  // a full batch means more is waiting: go on at once, not on the next tick
+  async publishBacklog(): Promise<void> {
+    while (!this.stopping && (await this.publishPending()) === BATCH_SIZE);
+  }
+
+  // one batch; returns how many trades were sent
   publishPending(): Promise<number> {
     return this.dataSource.transaction(async (manager) => {
       // only one instance publishes at a time; the lock ends with the transaction
@@ -61,7 +68,7 @@ export class TradePublisherService implements OnModuleInit, OnModuleDestroy {
         take: BATCH_SIZE,
       });
 
-      let sent = 0;
+      const sent: string[] = [];
       for (const trade of pending) {
         try {
           await this.send(trade);
@@ -70,11 +77,12 @@ export class TradePublisherService implements OnModuleInit, OnModuleDestroy {
           this.logger.warn(`Cannot publish trade ${trade.id}: ${(err as Error).message}`);
           break;
         }
-        await trades.update(trade.id, { publishedAt: new Date() });
         this.logger.log({ message: 'trade published', traceId: trade.traceId, tradeId: trade.id });
-        sent += 1;
+        sent.push(trade.id);
       }
-      return sent;
+      // one query for the whole batch; a crash before the commit sends it again
+      if (sent.length > 0) await trades.update({ id: In(sent) }, { publishedAt: new Date() });
+      return sent.length;
     });
   }
 

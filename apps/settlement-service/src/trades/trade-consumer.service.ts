@@ -16,6 +16,7 @@ export const DEAD_STREAM = 'trades-dead'; // messages we cannot understand
 export const WALLET_CHANNEL = 'wallet-feed';
 const CONSUMER = 'settlement-1'; // fixed: after a restart we get our unfinished messages
 const EVERY_MS = 500;
+const BATCH_SIZE = 100;
 
 type StreamReply = [stream: string, entries: [id: string, fields: string[]][]][] | null;
 
@@ -33,28 +34,39 @@ export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
   });
   private timer?: NodeJS.Timeout;
   private running: Promise<unknown> | null = null;
+  private stopping = false;
 
   constructor(private readonly trades: TradesService) {}
 
   onModuleInit() {
     this.timer = setInterval(() => {
       if (this.running) return;
-      this.running = this.consume()
+      this.running = this.consumeBacklog()
         .catch((err: Error) => this.logger.warn(`Cannot read trades: ${err.message}`))
         .finally(() => (this.running = null));
     }, EVERY_MS);
   }
 
   async onModuleDestroy() {
+    this.stopping = true; // a long backlog must not delay the shutdown
     clearInterval(this.timer);
     await this.running;
     this.redis.disconnect();
   }
 
-  async consume(): Promise<void> {
+  // goes on at once while there is more to read, not on the next tick
+  async consumeBacklog(): Promise<void> {
+    while (!this.stopping && (await this.consume()));
+  }
+
+  // One batch of every instrument in turn, so a busy one cannot hold back the
+  // others. Returns true if some instrument has more waiting
+  async consume(): Promise<boolean> {
+    let more = false;
     for (const instrument of await this.redis.smembers(TRADE_INSTRUMENTS)) {
-      await this.consumeStream(tradeStream(instrument));
+      if (await this.consumeStream(tradeStream(instrument))) more = true;
     }
+    return more;
   }
 
   // for /metrics: what is waiting in the queue and what was put aside
@@ -76,19 +88,24 @@ export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
     return { notProcessed, dead: await this.redis.xlen(DEAD_STREAM) };
   }
 
-  private async consumeStream(stream: string): Promise<void> {
+  private async consumeStream(stream: string): Promise<boolean> {
     await this.createGroup(stream);
+    let full = false;
     // "0": read before but not acknowledged (we crashed or failed), ">": new
     for (const from of ['0', '>']) {
       const reply = (await this.redis.xreadgroup(
-        'GROUP', GROUP, CONSUMER, 'COUNT', 100, 'STREAMS', stream, from,
+        'GROUP', GROUP, CONSUMER, 'COUNT', BATCH_SIZE, 'STREAMS', stream, from,
       )) as StreamReply;
 
-      for (const [id, fields] of reply?.[0]?.[1] ?? []) {
-        // stop at the first failure to keep the order of this instrument
-        if (!(await this.handle(stream, id, fields?.[1]))) return;
+      const entries = reply?.[0]?.[1] ?? [];
+      for (const [id, fields] of entries) {
+        // stop at the first failure to keep the order of this instrument.
+        // false: a failed trade is retried on the next tick, not in a loop
+        if (!(await this.handle(stream, id, fields?.[1]))) return false;
       }
+      if (entries.length === BATCH_SIZE) full = true;
     }
+    return full;
   }
 
   private async handle(stream: string, id: string, payload: string): Promise<boolean> {

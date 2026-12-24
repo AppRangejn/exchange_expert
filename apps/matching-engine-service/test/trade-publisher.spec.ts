@@ -20,7 +20,7 @@ describe('TradePublisherService', () => {
     const trade = { id: 'trade-1', instrument, buyerId: 'bob', sellerId: 'alice' } as TradeRecord;
     const repo = {
       find: async () => (trade.publishedAt ? [] : [trade]),
-      update: async (_: string, change: Partial<TradeRecord>) => Object.assign(trade, change),
+      update: async (_: unknown, change: Partial<TradeRecord>) => Object.assign(trade, change),
     };
     const manager = { query: async () => [{ locked: lockIsFree }], getRepository: () => repo };
     const dataSource = { transaction: (work: (m: unknown) => unknown) => work(manager) };
@@ -65,6 +65,29 @@ describe('TradePublisherService', () => {
 
     await redis.del(stream);
     expect(await publisher.publishPending()).toBe(1);
+  });
+
+  it('sends a long backlog at once, not one batch per tick', async () => {
+    const waiting = Array.from(
+      { length: 250 },
+      (_, i) => ({ id: `trade-${i}`, instrument }) as TradeRecord,
+    );
+    const repo = {
+      find: async () => waiting.filter((t) => !t.publishedAt).slice(0, 100),
+      update: async (where: { id: { value: string[] } }, change: Partial<TradeRecord>) =>
+        waiting
+          .filter((t) => where.id.value.includes(t.id))
+          .forEach((t) => Object.assign(t, change)),
+    };
+    const manager = { query: async () => [{ locked: true }], getRepository: () => repo };
+    const dataSource = { transaction: (work: (m: unknown) => unknown) => work(manager) };
+    publisher = new TradePublisherService(dataSource as unknown as DataSource);
+    await connected();
+
+    await publisher.publishBacklog();
+
+    expect(await redis.xlen(stream)).toBe(250);
+    expect(waiting.every((t) => t.publishedAt)).toBe(true);
   });
 
   it('does nothing while another instance is publishing', async () => {

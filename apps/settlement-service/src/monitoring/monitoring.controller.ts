@@ -1,7 +1,7 @@
-import { Controller, Get, Header } from '@nestjs/common';
+import { Controller, Get, Header, OnModuleInit } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { TradeConsumerService } from '../trades/trade-consumer.service';
-import { TradesService } from '../trades/trades.service';
+import { Reconciliation, TradesService } from '../trades/trades.service';
 import { renderMetrics } from './metrics';
 
 const COUNTERS = [
@@ -11,14 +11,30 @@ const COUNTERS = [
   'trades_bad_total',
 ];
 
+// the check reads the whole history, so it must not run for every request
+const CHECK_EVERY_MS = 30_000;
+
+interface Check {
+  result: Reconciliation;
+  checkedAt: Date;
+}
+
 // totals only, nothing about users
 @ApiTags('monitoring')
 @Controller()
-export class MonitoringController {
+export class MonitoringController implements OnModuleInit {
+  private last?: Check;
+  private checking: Promise<Check> | null = null;
+
   constructor(
     private readonly consumer: TradeConsumerService,
     private readonly trades: TradesService,
   ) {}
+
+  onModuleInit() {
+    // ready before the first visitor; a failure is tried again on a request
+    this.check().catch(() => undefined);
+  }
 
   @ApiOperation({ summary: 'Counters in Prometheus text format' })
   @Get('metrics')
@@ -34,7 +50,29 @@ export class MonitoringController {
   @ApiOperation({ summary: 'State for the status page' })
   @Get('status')
   async status() {
-    const { ok, trades } = await this.trades.reconcile(new Date(0), new Date());
-    return { queue: await this.consumer.queueState(), reconciliation: { ok, trades } };
+    const { result, checkedAt } = await this.latestCheck();
+    const { ok, trades } = result;
+    return {
+      queue: await this.consumer.queueState(),
+      reconciliation: { ok, trades, checkedAt },
+    };
+  }
+
+  // answers with the last check at once and renews an old one in the background
+  private latestCheck(): Promise<Check> {
+    if (!this.last) return this.check();
+    if (Date.now() - this.last.checkedAt.getTime() >= CHECK_EVERY_MS) {
+      this.check().catch(() => undefined);
+    }
+    return Promise.resolve(this.last);
+  }
+
+  // one check at a time, whoever asks while it runs gets the same one
+  private check(): Promise<Check> {
+    this.checking ??= this.trades
+      .reconcile(new Date(0), new Date())
+      .then((result) => (this.last = { result, checkedAt: new Date() }))
+      .finally(() => (this.checking = null));
+    return this.checking;
   }
 }

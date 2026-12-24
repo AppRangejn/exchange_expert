@@ -186,6 +186,9 @@ After the main work I went through the code again, one feature at a time.
 | 13 | A cancelled order could come back to "My orders" for a moment, when an old answer arrived late | Old answers are ignored | manual check in the browser |
 | 14 | A double click on "Cancel" showed an error | The button is off while the order is cancelled | manual check in the browser |
 | 15 | Some errors were in English on the Ukrainian website | Translated | `concurrency.spec.ts` |
+| 16 | Anyone could call the settlement `/status` many times; every call read the whole history, so the wallet answered 503 and trades waited | One check at a time, `/status` keeps its result for 30 seconds | `reconciliation-load.spec.ts` |
+| 17 | The queue moved at most 200 trades per second | After a full batch the next one starts at once | `trade-publisher.spec.ts`, `settlement.spec.ts` |
+| 18 | With Redis down the wallet ticket answered 500 after 10 seconds | 503 after 2 seconds | manual check |
 
 Also changed:
 

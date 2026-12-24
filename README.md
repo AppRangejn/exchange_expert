@@ -182,13 +182,22 @@ After the main work I went through the code again, one feature at a time.
 | 9 | With Redis down a new order got error 500 | It gets 503 (try again) | manual check |
 | 10 | One user could leave any number of orders waiting in memory, and "My orders" showed only the last 100, so older ones could not be cancelled | At most 100 waiting orders (error 409); all of them are listed | `open-orders.spec.ts` |
 | 11 | One anonymous WebSocket could subscribe to any number of instruments and never left them, which loaded the database and Redis | One connection watches one instrument, at most 20 subscriptions in 10 seconds | `subscribe.spec.ts` |
+| 12 | Cancel had no limit, and every request went to the database | At most 10 cancels per second for one user, counted apart from new orders | `rate-limit.spec.ts` |
+| 13 | A cancelled order could come back to "My orders" for a moment, when an old answer arrived late | Old answers are ignored | manual check in the browser |
+| 14 | A double click on "Cancel" showed an error | The button is off while the order is cancelled | manual check in the browser |
+| 15 | Some errors were in English on the Ukrainian website | Translated | `concurrency.spec.ts` |
 
-Also changed, without a change in behaviour:
+Also changed:
 
 - Registration saves the user once, not twice.
 - Token secrets are read in one place.
 - The website takes the cookie lifetime from the token, so only the engine
   decides it.
+- The live book gets only the changed price levels, not the whole book every
+  time.
+- New indexes make "My orders" and the count of waiting orders fast for a user
+  with a long history.
+- "My orders" does not ask the server while the tab is hidden.
 
 ## Chaos test
 

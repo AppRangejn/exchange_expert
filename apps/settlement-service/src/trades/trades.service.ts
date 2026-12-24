@@ -10,7 +10,11 @@ export interface Reconciliation {
   cashMoved: string; // money taken from buyers, according to the ledger
   unbalancedAssets: string[]; // ledger does not sum to zero
   wrongWallets: number; // balance differs from the ledger history
+  missingTrades: number; // made by the engine, but never settled
 }
+
+// a younger trade may still be on its way through the queue
+const SETTLE_WITHIN_MS = 60_000;
 
 @Injectable()
 export class TradesService {
@@ -104,11 +108,25 @@ export class TradesService {
            using ("userId", asset)
          where w.balance is distinct from l.total`,
       );
+      // the checks above see only what settlement wrote itself, a lost trade is
+      // visible only in the table of the engine (both use one database)
+      const [{ missing }] = await manager.query(
+        `select count(*)::int as missing
+         from trades t
+         where t."executedAt" >= $1 and t."executedAt" < least($2::timestamptz, $3::timestamptz)
+           and not exists (select 1 from settled_trades s where s."tradeId" = t.id)`,
+        [from, to, new Date(Date.now() - SETTLE_WITHIN_MS)],
+      );
       return {
         ...totals,
         unbalancedAssets: unbalanced.map((row) => row.asset),
         wrongWallets: wrong,
-        ok: totals.tradedValue === totals.cashMoved && unbalanced.length === 0 && wrong === 0,
+        missingTrades: missing,
+        ok:
+          totals.tradedValue === totals.cashMoved &&
+          unbalanced.length === 0 &&
+          wrong === 0 &&
+          missing === 0,
       };
     });
   }

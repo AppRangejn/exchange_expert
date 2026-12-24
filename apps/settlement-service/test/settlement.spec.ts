@@ -41,6 +41,10 @@ describe('settlement', () => {
       entities: [Wallet, LedgerEntry, SettledTrade],
       synchronize: true,
     }).initialize();
+    // the table of the engine, only the columns which reconciliation reads
+    await dataSource.query(
+      `create table ${schema}.trades (id uuid primary key, "executedAt" timestamptz not null)`,
+    );
     service = new TradesService(dataSource);
   });
   afterAll(async () => {
@@ -103,6 +107,24 @@ describe('settlement', () => {
       ['$CASH', -30.03],
       ['ABC', 0.3],
     ]);
+  });
+
+  it('notices a trade of the engine which was never settled', async () => {
+    const check = () => service.reconcile(new Date(0), new Date(Date.now() + 60_000));
+    const engineTrade = (ageMs: number) =>
+      dataSource.query('insert into trades (id, "executedAt") values ($1, $2)', [
+        randomUUID(),
+        new Date(Date.now() - ageMs),
+      ]);
+
+    // a fresh one may still be on its way through the queue
+    await engineTrade(0);
+    expect(await check()).toMatchObject({ ok: true, missingTrades: 0 });
+
+    await engineTrade(5 * 60_000);
+    expect(await check()).toMatchObject({ ok: false, missingTrades: 1 });
+
+    await dataSource.query('delete from trades');
   });
 
   it('reconciles, and notices a wallet changed by hand', async () => {

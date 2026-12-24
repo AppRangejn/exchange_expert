@@ -12,6 +12,7 @@ import { BookFeedService } from './book-feed.service';
 import { PublicTrade } from './order-book.types';
 import { currentTraceId } from '../logging/trace';
 import { count } from '../monitoring/metrics';
+import { positiveInt } from '../env';
 
 // Postgres takes at most 65 535 values in one statement, and one large order
 // can make more trades than that allows
@@ -23,7 +24,7 @@ export class OrdersService {
 
   // waiting orders of one user; they all stay in memory and are copied and
   // sorted on every new order, so there must be a limit
-  private readonly maxOpenOrders = Number(process.env.MAX_OPEN_ORDERS ?? 100);
+  private readonly maxOpenOrders = positiveInt('MAX_OPEN_ORDERS', 100);
 
   constructor(
     @InjectRepository(Order) private readonly orders: Repository<Order>,

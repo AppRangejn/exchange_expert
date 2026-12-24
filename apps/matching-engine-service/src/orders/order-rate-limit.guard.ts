@@ -10,6 +10,7 @@ import {
 import Redis from 'ioredis';
 import { isFromOtherEngine } from './owner-forwarder';
 import { logConnection } from '../logging/redis-log';
+import { positiveInt } from '../env';
 
 // add 1 and set the lifetime of a new counter as one step
 const COUNT_SCRIPT = `
@@ -25,7 +26,7 @@ return n`;
  */
 @Injectable()
 export class OrderRateLimitGuard implements CanActivate, OnApplicationShutdown {
-  private readonly limit = Number(process.env.ORDER_RATE_LIMIT ?? 10);
+  private readonly limit = positiveInt('ORDER_RATE_LIMIT', 10);
   private readonly redis = new Redis({
     host: process.env.REDIS_HOST ?? 'localhost',
     port: Number(process.env.REDIS_PORT ?? 6379),

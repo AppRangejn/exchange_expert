@@ -6,6 +6,7 @@ import { Order } from '../orders/entities/order.entity';
 import { TradeRecord } from '../orders/entities/trade.entity';
 import { NotOwnerException } from './not-owner.exception';
 import { RedisLockService } from './redis-lock.service';
+import { positiveInt } from '../env';
 
 export type Takeover = (epoch: number) => Promise<void>;
 
@@ -26,7 +27,7 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
   // takeovers which are not finished yet, a shutdown waits for them
   private readonly taking = new Set<Promise<void>>();
   private stopping = false;
-  private readonly ttlMs = Number(process.env.OWNER_TTL_MS ?? 10_000);
+  private readonly ttlMs = positiveInt('OWNER_TTL_MS', 10_000);
   // address other instances use to reach us + a part unique for this process
   private readonly id = `${
     process.env.INSTANCE_URL ?? `http://localhost:${process.env.PORT ?? 3001}`

@@ -15,6 +15,15 @@ import { OrdersService } from '../orders.service';
 
 const RECENT_TRADES = 20;
 const RESEND_MS = 5000;
+// subscribing needs no login and costs database queries, so one connection can
+// do it only so often. The website asks once, and every 2 s while unanswered
+const SUBSCRIBE_LIMIT = 20;
+const SUBSCRIBE_WINDOW_MS = 10_000;
+
+interface SubscribeCount {
+  since: number;
+  count: number;
+}
 
 /**
  * Трансляція оновлень order book підписаним клієнтам. Кожен клієнт
@@ -27,6 +36,9 @@ export class OrdersGateway implements OnGatewayConnection, OnModuleInit, OnModul
   server: Server;
 
   private resendTimer?: NodeJS.Timeout;
+  private resending = false;
+  // dropped by itself together with the connection
+  private readonly subscribes = new WeakMap<Socket, SubscribeCount>();
 
   constructor(
     private readonly orders: OrdersService,
@@ -53,11 +65,17 @@ export class OrdersGateway implements OnGatewayConnection, OnModuleInit, OnModul
   // one was the last, nothing arrives, so the latest book is repeated: a client
   // which has it ignores it, one which is behind catches up
   async resendBooks(): Promise<void> {
-    for (const room of this.server.sockets.adapter.rooms.keys()) {
-      if (!INSTRUMENT_PATTERN.test(room)) continue;
-      const stored = await this.feed.latest(room).catch(() => null);
-      // only to our own clients, every instance does this for itself
-      if (stored) this.server.to(room).emit('book', stored);
+    if (this.resending) return; // the previous round is still working
+    this.resending = true;
+    try {
+      for (const room of this.server.sockets.adapter.rooms.keys()) {
+        if (!INSTRUMENT_PATTERN.test(room)) continue;
+        const stored = await this.feed.latest(room).catch(() => null);
+        // only to our own clients, every instance does this for itself
+        if (stored) this.server.to(room).emit('book', stored);
+      }
+    } finally {
+      this.resending = false;
     }
   }
 
@@ -68,6 +86,13 @@ export class OrdersGateway implements OnGatewayConnection, OnModuleInit, OnModul
   @SubscribeMessage('subscribe')
   async subscribe(client: Socket, instrument: string) {
     if (typeof instrument !== 'string' || !INSTRUMENT_PATTERN.test(instrument)) return;
+    if (!this.maySubscribe(client)) return;
+
+    // one connection watches one instrument: leave the previous one. Other
+    // rooms (the own id, the wallet) do not look like an instrument
+    for (const room of [...client.rooms]) {
+      if (room !== instrument && INSTRUMENT_PATTERN.test(room)) await client.leave(room);
+    }
     await client.join(instrument);
 
     // any instance can read the history, no ownership needed.
@@ -88,5 +113,17 @@ export class OrdersGateway implements OnGatewayConnection, OnModuleInit, OnModul
       const stored = await this.feed.latest(instrument).catch(() => null);
       if (stored) client.emit('snapshot', stored);
     }
+  }
+
+  private maySubscribe(client: Socket): boolean {
+    const now = Date.now();
+    let window = this.subscribes.get(client);
+    if (!window || now - window.since >= SUBSCRIBE_WINDOW_MS) {
+      window = { since: now, count: 0 };
+      this.subscribes.set(client, window);
+    }
+    window.count += 1;
+    // not answered, not disconnected: a real page asks again in 2 s
+    return window.count <= SUBSCRIBE_LIMIT;
   }
 }

@@ -179,6 +179,7 @@ After the main work I went through the code again, one feature at a time.
 | 8 | The order form did not accept `230,5` or `aapl` | A comma works as a dot, letters become capital | manual check in the browser |
 | 9 | With Redis down a new order got error 500 | It gets 503 (try again) | manual check |
 | 10 | One user could leave any number of orders waiting in memory, and "My orders" showed only the last 100, so older ones could not be cancelled | At most 100 waiting orders (error 409); all of them are listed | `open-orders.spec.ts` |
+| 11 | One anonymous WebSocket could subscribe to any number of instruments and never left them, which loaded the database and Redis | One connection watches one instrument, at most 20 subscriptions in 10 seconds | `subscribe.spec.ts` |
 
 Also changed, without a change in behaviour:
 

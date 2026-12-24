@@ -80,7 +80,11 @@ services:
 
   frontend:
     logging: *logging
-    build: ./apps/frontend
+    build:
+      context: ./apps/frontend
+      args:
+        # the address of the engine as the browser sees it
+        NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-ws://localhost:3001}
     env_file: ./apps/frontend/.env.example
     environment:
       MATCHING_ENGINE_URL: http://matching-engine-service:3001

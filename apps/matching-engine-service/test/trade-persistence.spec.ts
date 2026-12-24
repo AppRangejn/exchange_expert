@@ -16,16 +16,17 @@ function createService() {
   };
   const trades = { insert: jest.fn(async (rows: TradeRecord[]) => saved.push(...rows)) };
 
+  const orderBook = new OrderBookService();
   const service = new OrdersService(
     orders as unknown as Repository<Order>,
-    new OrderBookService(),
+    orderBook,
     { publish: jest.fn(), publishTrades: jest.fn() } as unknown as BookFeedService,
     {
       claim: async () => undefined,
       write: (_: string, work: (o: unknown, t: unknown) => unknown) => work(orders, trades),
     } as unknown as InstrumentOwnershipService,
   );
-  return { service, saved, trades };
+  return { service, saved, trades, orderBook };
 }
 
 const order = (side: 'buy' | 'sell', quantity: number) => ({
@@ -73,6 +74,30 @@ describe('trades are saved', () => {
     await runWithTrace('bob-request', () => service.submitOrder(order('buy', 1), 'bob'));
 
     expect(saved[0].traceId).toBe('bob-request');
+  });
+
+  it('saves an order which fills thousands of small ones', async () => {
+    const { service, saved, trades, orderBook } = createService();
+    const asks = Array.from({ length: 7000 }, (_, i) => ({
+      id: `small-${i}`,
+      ownerId: 'alice',
+      instrument: 'ABC',
+      side: 'sell' as const,
+      price: '100.00',
+      quantity: '1.00000000',
+      remainingQuantity: '1.00000000',
+      status: 'open' as const,
+      createdAt: new Date(i),
+    }));
+    orderBook.restore('ABC', { bids: [], asks }, 0);
+    // like Postgres: one statement cannot carry more than 65 535 values
+    trades.insert.mockImplementation(async (rows: TradeRecord[]) => {
+      if (rows.length * Object.keys(rows[0]).length > 65_535) throw new Error('too many values');
+      return saved.push(...rows);
+    });
+
+    await expect(service.submitOrder(order('buy', 7000), 'bob')).resolves.toHaveLength(7000);
+    expect(saved).toHaveLength(7000);
   });
 
   it('writes nothing when there is no match', async () => {

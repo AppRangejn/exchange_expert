@@ -13,6 +13,10 @@ import { PublicTrade } from './order-book.types';
 import { currentTraceId } from '../logging/trace';
 import { count } from '../monitoring/metrics';
 
+// Postgres takes at most 65 535 values in one statement, and one large order
+// can make more trades than that allows
+const INSERT_BATCH = 1000;
+
 @Injectable()
 export class OrdersService {
   private readonly logger = new Logger(OrdersService.name);
@@ -190,9 +194,11 @@ export class OrdersService {
         ]),
       );
       // insert (not save): a repeated trade id must fail, not overwrite
-      if (result.trades.length > 0) {
-        const traceId = currentTraceId();
-        await trades.insert(result.trades.map((trade) => ({ ...trade, traceId })));
+      // in parts, but in the same transaction: all of them or none
+      const traceId = currentTraceId();
+      const rows = result.trades.map((trade) => ({ ...trade, traceId }));
+      for (let from = 0; from < rows.length; from += INSERT_BATCH) {
+        await trades.insert(rows.slice(from, from + INSERT_BATCH));
       }
     });
 

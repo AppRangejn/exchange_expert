@@ -4,6 +4,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import Redis from 'ioredis';
+import { logConnection } from '../logging/redis-log';
 
 // Lua scripts run inside Redis as one step: nobody can slip in
 // between "is it mine?" and "change it"
@@ -35,6 +36,7 @@ export class RedisLockService implements OnApplicationShutdown {
       host: process.env.REDIS_HOST ?? 'localhost',
       port: Number(process.env.REDIS_PORT ?? 6379),
     });
+    logConnection(this.client, 'locks');
     this.client.on('close', () => (this.down = true));
     this.client.on('ready', () => (this.down = false));
   }

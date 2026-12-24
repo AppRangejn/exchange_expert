@@ -11,10 +11,11 @@ interface Book {
 }
 
 interface Status {
-  engines: ({ instance: string; tradesWaitingToPublish: number; books: Book[] } | null)[];
+  // a null field means the service runs but cannot read it now
+  engines: ({ instance: string; tradesWaitingToPublish: number | null; books: Book[] } | null)[];
   settlement: {
-    queue: { notProcessed: number; dead: number };
-    reconciliation: { ok: boolean; trades: number };
+    queue: { notProcessed: number; dead: number } | null;
+    reconciliation: { ok: boolean; trades: number; checkedAt: string } | null;
   } | null;
 }
 
@@ -36,8 +37,16 @@ export default function StatusPage() {
       }
     }
     load();
-    const timer = setInterval(load, REFRESH_MS);
-    return () => clearInterval(timer);
+    // a hidden tab does not ask, it catches up as soon as it is opened again
+    const refresh = () => {
+      if (!document.hidden) load();
+    };
+    const timer = setInterval(refresh, REFRESH_MS);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, []);
 
   if (!status) {
@@ -99,10 +108,15 @@ export default function StatusPage() {
           </li>
           {settlement && (
             <>
-              <li>Угод у черзі: {settlement.queue.notProcessed}</li>
-              <li>Зламаних повідомлень: {settlement.queue.dead}</li>
-              <li>Проведено угод: {settlement.reconciliation.trades}</li>
-              <li>Гроші: {settlement.reconciliation.ok ? 'сходяться' : 'НЕ СХОДЯТЬСЯ'}</li>
+              <li>Угод у черзі: {settlement.queue?.notProcessed ?? 'невідомо'}</li>
+              <li>Зламаних повідомлень: {settlement.queue?.dead ?? 'невідомо'}</li>
+              <li>Проведено угод: {settlement.reconciliation?.trades ?? 'невідомо'}</li>
+              <li>
+                Гроші:{' '}
+                {!settlement.reconciliation
+                  ? 'невідомо'
+                  : `${settlement.reconciliation.ok ? 'сходяться' : 'НЕ СХОДЯТЬСЯ'} (перевірено о ${new Date(settlement.reconciliation.checkedAt).toLocaleTimeString('uk-UA')})`}
+              </li>
             </>
           )}
         </ul>

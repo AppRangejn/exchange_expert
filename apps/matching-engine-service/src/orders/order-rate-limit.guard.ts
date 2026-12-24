@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import Redis from 'ioredis';
 import { isFromOtherEngine } from './owner-forwarder';
+import { logConnection } from '../logging/redis-log';
 
 // add 1 and set the lifetime of a new counter as one step
 const COUNT_SCRIPT = `
@@ -30,6 +31,10 @@ export class OrderRateLimitGuard implements CanActivate, OnApplicationShutdown {
     port: Number(process.env.REDIS_PORT ?? 6379),
     maxRetriesPerRequest: 1,
   });
+
+  constructor() {
+    logConnection(this.redis, 'rate limit');
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest();

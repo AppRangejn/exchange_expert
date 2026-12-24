@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { EventEmitter } from 'events';
 import { Request, Response } from 'express';
 import { JsonLogger } from '../src/logging/json-logger';
@@ -47,5 +48,38 @@ describe('trace id', () => {
       message: 'order accepted',
       traceId: 'abc-12345',
     });
+  });
+});
+
+describe('request log', () => {
+  // runs a fake request to the end and returns what was logged about it
+  function logged(method: string, path: string, statusCode: number, answered = true) {
+    const write = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    const res = Object.assign(new EventEmitter(), {
+      setHeader: jest.fn(),
+      statusCode,
+      writableFinished: answered,
+    });
+    traceRequests(
+      { method, path, headers: {}, header: () => undefined } as unknown as Request,
+      res as unknown as Response,
+      () => undefined,
+    );
+    res.emit('close');
+    const lines = write.mock.calls.map(([line]) => line as Record<string, unknown>);
+    write.mockRestore();
+    return lines;
+  }
+
+  it('records a request whose client gave up, without a made-up status', () => {
+    const [line] = logged('POST', '/auth/login', 200, false);
+
+    expect(line).toMatchObject({ path: '/auth/login', aborted: true });
+    expect(line).not.toHaveProperty('status');
+  });
+
+  it('skips successful monitoring reads but keeps their errors', () => {
+    expect(logged('GET', '/metrics', 200)).toEqual([]);
+    expect(logged('GET', '/status', 500)).toHaveLength(1);
   });
 });

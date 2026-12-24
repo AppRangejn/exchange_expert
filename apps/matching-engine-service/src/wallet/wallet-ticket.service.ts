@@ -1,6 +1,7 @@
 import { Injectable, OnApplicationShutdown, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import Redis from 'ioredis';
+import { logConnection } from '../logging/redis-log';
 
 const TICKET_SECONDS = 30;
 const key = (ticket: string) => `ws-ticket:${ticket}`;
@@ -18,6 +19,10 @@ export class WalletTicketService implements OnApplicationShutdown {
     maxRetriesPerRequest: 1, // fail fast, the page asks again later
     commandTimeout: 2000,
   });
+
+  constructor() {
+    logConnection(this.redis, 'wallet tickets');
+  }
 
   async issue(userId: string): Promise<string> {
     const ticket = randomUUID();

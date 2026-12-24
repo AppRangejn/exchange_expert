@@ -1,7 +1,15 @@
 version: '3.8'
 
+# Docker keeps every log line by default, until the disk is full
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '3'
+
 services:
   exchange-db:
+    logging: *logging
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: exchange
@@ -14,6 +22,7 @@ services:
       - exchange-db-data:/var/lib/postgresql/data
 
   redis:
+    logging: *logging
     image: redis:7-alpine
     # write every change to disk: queued trades must survive a restart
     command: redis-server --appendonly yes --appendfsync always
@@ -24,6 +33,7 @@ services:
       - '127.0.0.1:6379:6379'
 
   matching-engine-service:
+    logging: *logging
     build: ./apps/matching-engine-service
     env_file: ./apps/matching-engine-service/.env.example
     environment:
@@ -41,6 +51,7 @@ services:
 
   # second instance, to try failover
   matching-engine-2:
+    logging: *logging
     build: ./apps/matching-engine-service
     env_file: ./apps/matching-engine-service/.env.example
     environment:
@@ -57,6 +68,7 @@ services:
       - '3011:3001'
 
   settlement-service:
+    logging: *logging
     build: ./apps/settlement-service
     env_file: ./apps/settlement-service/.env.example
     restart: on-failure
@@ -67,6 +79,7 @@ services:
       - '3002:3002'
 
   frontend:
+    logging: *logging
     build: ./apps/frontend
     env_file: ./apps/frontend/.env.example
     environment:

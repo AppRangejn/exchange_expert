@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
 import Redis from 'ioredis';
 import { BookDepth, PublicTrade } from './order-book.types';
+import { logConnection } from '../logging/redis-log';
 
 const CHANNEL = 'book-feed';
 const TRADES_CHANNEL = 'trade-feed';
@@ -26,6 +27,11 @@ export class BookFeedService implements OnApplicationShutdown {
   private readonly client = createClient();
   // a subscribed Redis connection cannot run other commands
   private readonly subscriber = createClient();
+
+  constructor() {
+    logConnection(this.client, 'feed');
+    logConnection(this.subscriber, 'feed subscriber');
+  }
 
   // books which could not be published yet, only the newest one per instrument
   private readonly unsent = new Map<string, BookDepth>();

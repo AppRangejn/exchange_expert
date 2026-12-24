@@ -1,4 +1,4 @@
-import { Controller, Get, Header, OnModuleInit } from '@nestjs/common';
+import { Controller, Get, Header, Logger, OnModuleInit } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { TradeConsumerService } from '../trades/trade-consumer.service';
 import { Reconciliation, TradesService } from '../trades/trades.service';
@@ -23,6 +23,7 @@ interface Check {
 @ApiTags('monitoring')
 @Controller()
 export class MonitoringController implements OnModuleInit {
+  private readonly logger = new Logger(MonitoringController.name);
   private last?: Check;
   private checking: Promise<Check> | null = null;
 
@@ -41,20 +42,25 @@ export class MonitoringController implements OnModuleInit {
   @Header('Content-Type', 'text/plain; version=0.0.4')
   async metrics(): Promise<string> {
     const queue = await this.consumer.queueState();
-    return renderMetrics(COUNTERS, {
-      trades_in_queue: queue.notProcessed,
-      trades_dead: queue.dead,
-    });
+    // the counters are in memory, they are shown even when Redis is down
+    const gauges: Record<string, number> = queue
+      ? { trades_in_queue: queue.notProcessed, trades_dead: queue.dead }
+      : {};
+    return renderMetrics(COUNTERS, gauges);
   }
 
   @ApiOperation({ summary: 'State for the status page' })
   @Get('status')
   async status() {
-    const { result, checkedAt } = await this.latestCheck();
-    const { ok, trades } = result;
+    // a part which cannot be read is null, the rest is still shown
+    const check = await this.latestCheck().catch(() => null);
     return {
       queue: await this.consumer.queueState(),
-      reconciliation: { ok, trades, checkedAt },
+      reconciliation: check && {
+        ok: check.result.ok,
+        trades: check.result.trades,
+        checkedAt: check.checkedAt,
+      },
     };
   }
 
@@ -72,6 +78,10 @@ export class MonitoringController implements OnModuleInit {
     this.checking ??= this.trades
       .reconcile(new Date(0), new Date())
       .then((result) => (this.last = { result, checkedAt: new Date() }))
+      .catch((err: Error) => {
+        this.logger.warn(`Cannot check the money: ${err.message}`);
+        throw err;
+      })
       .finally(() => (this.checking = null));
     return this.checking;
   }

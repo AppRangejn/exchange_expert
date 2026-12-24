@@ -3,6 +3,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import Redis from 'ioredis';
 import { count } from '../monitoring/metrics';
+import { logConnection } from '../logging/redis-log';
 import { SettleTradeDto } from './dto/settle-trade.dto';
 import { TradesService } from './trades.service';
 
@@ -39,6 +40,7 @@ export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly trades: TradesService) {}
 
   onModuleInit() {
+    logConnection(this.redis, 'trade consumer');
     this.timer = setInterval(() => {
       if (this.running) return;
       this.running = this.consumeBacklog()
@@ -70,7 +72,14 @@ export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
   }
 
   // for /metrics: what is waiting in the queue and what was put aside
-  async queueState(): Promise<{ notProcessed: number; dead: number }> {
+  // null = Redis does not answer; never 0, that would read as "queue empty"
+  async queueState(): Promise<{ notProcessed: number; dead: number } | null> {
+    // asked at once: a command would wait for the connection for many seconds
+    if (this.redis.status !== 'ready') return null;
+    return this.readQueue().catch(() => null);
+  }
+
+  private async readQueue(): Promise<{ notProcessed: number; dead: number }> {
     let notProcessed = 0;
     for (const instrument of await this.redis.smembers(TRADE_INSTRUMENTS)) {
       // every group comes as a flat list: [name, value, name, value, ...]

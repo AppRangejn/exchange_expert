@@ -193,6 +193,11 @@ After the main work I went through the code again, one feature at a time.
 | 20 | An engine stopped under load could take instruments again while stopping, so the other one had to wait 10 seconds | A stopping engine takes no new instruments | `ownership.spec.ts` |
 | 21 | With Redis down the order book answered 500 after 28 seconds | 503 at once | manual check |
 | 22 | The first engine did not start again after a crash | `restart: on-failure` | manual check |
+| 23 | With many books, 70 requests per second to `/status` made a new order 40 times slower | The answer is built once per second for everybody | `status.spec.ts` |
+| 24 | With Redis down (settlement) or Postgres down (engine), `/status` and `/metrics` answered 500, so the page said a running service was down | They show what they can, the rest is "unknown" | `status.spec.ts`, `reconciliation-load.spec.ts` |
+| 25 | With Redis down the logs filled with plain text lines | One JSON line when the connection is lost and one when it is back | manual check |
+| 26 | A request whose client gave up was not logged, and monitoring requests filled the log | It is logged as `aborted`; successful `/status` and `/metrics` are not logged | `logging.spec.ts` |
+| 27 | Docker logs had no size limit | At most 3 files of 10 MB for a container | manual check |
 
 Also changed:
 
@@ -204,7 +209,7 @@ Also changed:
   time.
 - New indexes make "My orders" and the count of waiting orders fast for a user
   with a long history.
-- "My orders" does not ask the server while the tab is hidden.
+- "My orders" and the status page do not ask the server while the tab is hidden.
 
 ## Chaos test
 

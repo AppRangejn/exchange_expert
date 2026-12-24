@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import Redis from 'ioredis';
 import { DataSource, In, IsNull } from 'typeorm';
 import { TradeRecord } from './entities/trade.entity';
+import { logConnection } from '../logging/redis-log';
 
 // one stream per instrument keeps the order of its trades
 export const tradeStream = (instrument: string) => `trades:${instrument}`;
@@ -32,6 +33,7 @@ export class TradePublisherService implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly dataSource: DataSource) {}
 
   onModuleInit() {
+    logConnection(this.redis, 'trade publisher');
     this.timer = setInterval(() => {
       if (this.running) return; // the previous round is still working
       this.running = this.publishBacklog()

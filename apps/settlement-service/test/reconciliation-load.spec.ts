@@ -27,6 +27,17 @@ describe('reconciliation under many requests', () => {
     expect(later.reconciliation).toMatchObject(answer);
   });
 
+  it('/status shows what it can when the queue and the database are down', async () => {
+    const broken = { reconcile: async () => Promise.reject(new Error('db is down')) };
+    const status = new MonitoringController(
+      { queueState: async () => null } as unknown as TradeConsumerService,
+      broken as unknown as TradesService,
+    );
+
+    expect(await status.status()).toEqual({ queue: null, reconciliation: null });
+    expect(await status.metrics()).not.toContain('trades_in_queue');
+  });
+
   it('/trades/reconciliation runs only one check at a time', async () => {
     const controller = new TradesController(trades);
     const first = controller.reconcile('2026-01-01');

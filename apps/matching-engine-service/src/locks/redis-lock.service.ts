@@ -21,7 +21,7 @@ end
 return 0`;
 
 /**
- * Розподілене блокування "власник інструмента" на базі Redis.
+ * A distributed "who owns this instrument" lock kept in Redis.
  *
  * Used by InstrumentOwnershipService.
  */

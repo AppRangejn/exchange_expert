@@ -20,7 +20,7 @@ import { TradeRecord } from './orders/entities/trade.entity';
       password: process.env.DATABASE_PASSWORD,
       database: process.env.DATABASE_NAME,
       entities: [User, Order, InstrumentOwner, TradeRecord],
-      synchronize: true, // OK для стартового репо
+      synchronize: true, // fine for this project, a real one needs migrations
     }),
     AuthModule,
     OrdersModule,

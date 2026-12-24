@@ -3,18 +3,17 @@ import { Order } from './entities/order.entity';
 import { BookSnapshot, MatchResult, Trade } from './order-book.types';
 
 /**
- * Чиста функція зіставлення заявки з наявною книгою (price-time priority).
- * Не звертається до жодного зовнішнього стану — приймає знімок книги,
- * повертає результат. Побічні ефекти (запис у реальну книгу, персистенція)
- * — відповідальність викликача.
+ * A pure function which matches an order against the book (price-time
+ * priority). It touches no outside state: takes a snapshot of the book and
+ * returns the result. Side effects (changing the real book, saving) are the
+ * caller's job.
  */
 export function matchOrder(book: BookSnapshot, incoming: Order): MatchResult {
   const trades: Trade[] = [];
   const rawOpposite = incoming.side === 'buy' ? [...book.asks] : [...book.bids];
   const oppositeSide: Order['side'] = incoming.side === 'buy' ? 'sell' : 'buy';
-  // Явно впорядковуємо протилежну сторону за price-time priority перед
-  // матчингом — не покладаємось на те, що виклик передав уже відсортований
-  // знімок книги.
+  // sort the opposite side by price-time priority here, without trusting that
+  // the caller passed an already sorted snapshot
   const opposite = sortByPriceTimePriority(rawOpposite, oppositeSide);
   const remainingOpposite: Order[] = [];
   const updatedResting: Order[] = [];
@@ -27,7 +26,7 @@ export function matchOrder(book: BookSnapshot, incoming: Order): MatchResult {
         ? Number(incoming.price) >= Number(resting.price)
         : Number(incoming.price) <= Number(resting.price);
 
-    // Self-trade prevention: заявки одного власника не зіставляються.
+    // self-trade prevention: orders of one owner are never matched
     const sameOwner = resting.ownerId === incoming.ownerId;
 
     if (remainingQty > 0 && priceCrosses && !sameOwner) {
@@ -39,7 +38,7 @@ export function matchOrder(book: BookSnapshot, incoming: Order): MatchResult {
         sellOrderId: incoming.side === 'buy' ? resting.id : incoming.id,
         buyerId: incoming.side === 'buy' ? incoming.ownerId : resting.ownerId,
         sellerId: incoming.side === 'buy' ? resting.ownerId : incoming.ownerId,
-        price: resting.price, // виконання за ціною заявки, що вже стояла в книзі
+        price: resting.price, // the trade gets the price of the order which was waiting in the book
         quantity: tradeQty.toFixed(8),
         executedAt: new Date(),
       });
@@ -95,8 +94,8 @@ export function sortByPriceTimePriority(list: Order[], side: Order['side']): Ord
   result.sort((a, b) => {
     const priceDiff =
       side === 'buy'
-        ? Number(b.price) - Number(a.price) // bids: спадання ціни
-        : Number(a.price) - Number(b.price); // asks: зростання ціни
+        ? Number(b.price) - Number(a.price) // bids: highest price first
+        : Number(a.price) - Number(b.price); // asks: lowest price first
     if (priceDiff !== 0) return priceDiff;
     return a.createdAt.getTime() - b.createdAt.getTime();
   });

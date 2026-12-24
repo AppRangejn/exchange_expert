@@ -3,8 +3,8 @@ import { Order } from './entities/order.entity';
 import { BookDepth, BookSnapshot, DepthLevel } from './order-book.types';
 
 /**
- * In-memory стан order book по інструменту. У межах одного інстанса
- * matching engine кожен інструмент має рівно один набір bids/asks.
+ * The order books kept in memory: one set of bids and asks per instrument in
+ * this instance of the matching engine.
  */
 @Injectable()
 export class OrderBookService {

@@ -16,13 +16,13 @@ export interface Trade {
 export type PublicTrade = Pick<Trade, 'id' | 'instrument' | 'price' | 'quantity' | 'executedAt'>;
 
 export interface BookSnapshot {
-  bids: Order[]; // сортовані: ціна спадає, за рівної ціни — час зростає
-  asks: Order[]; // сортовані: ціна зростає, за рівної ціни — час зростає
+  bids: Order[]; // sorted: price goes down, with the same price the older first
+  asks: Order[]; // sorted: price goes up, with the same price the older first
 }
 
 export interface MatchResult {
   trades: Trade[];
-  restingOrder: Order | null; // залишок заявки, що лягає в книгу (якщо є)
+  restingOrder: Order | null; // what is left of the order and waits in the book, if anything
   updatedBids: Order[];
   updatedAsks: Order[];
   updatedResting: Order[]; // resting orders changed by this match, incl. fully filled

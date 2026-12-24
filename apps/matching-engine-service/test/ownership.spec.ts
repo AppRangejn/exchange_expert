@@ -75,6 +75,33 @@ describe('instrument ownership', () => {
     await expect(server().claim('ABC', loadNothing)).resolves.toBeUndefined();
   });
 
+  it('takes no instrument while stopping', async () => {
+    const { server } = createCluster();
+    const stopping = server();
+    await stopping.onModuleDestroy();
+
+    await expect(stopping.claim('ABC', loadNothing)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    await expect(server().claim('ABC', loadNothing)).resolves.toBeUndefined();
+  });
+
+  it('gives back an instrument which was still loading when the stop began', async () => {
+    const { server } = createCluster();
+    const stopping = server();
+    let loaded: () => void = () => undefined;
+    const claim = stopping.claim('ABC', () => new Promise<void>((resolve) => (loaded = resolve)));
+    claim.catch(() => undefined);
+    await new Promise((resolve) => setImmediate(resolve)); // the book is loading now
+
+    const stopped = stopping.onModuleDestroy();
+    loaded();
+    await stopped;
+
+    await expect(claim).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(server().claim('ABC', loadNothing)).resolves.toBeUndefined();
+  });
+
   it('never forwards a request twice', async () => {
     const request = { method: 'GET', originalUrl: '/', headers: { 'x-engine-forwarded': '1' } };
     const notMine = async () => {

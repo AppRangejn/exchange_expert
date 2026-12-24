@@ -189,6 +189,10 @@ After the main work I went through the code again, one feature at a time.
 | 16 | Anyone could call the settlement `/status` many times; every call read the whole history, so the wallet answered 503 and trades waited | One check at a time, `/status` keeps its result for 30 seconds | `reconciliation-load.spec.ts` |
 | 17 | The queue moved at most 200 trades per second | After a full batch the next one starts at once | `trade-publisher.spec.ts`, `settlement.spec.ts` |
 | 18 | With Redis down the wallet ticket answered 500 after 10 seconds | 503 after 2 seconds | manual check |
+| 19 | Redis and Postgres were open to the whole local network, so anyone there could write a made-up trade into the queue and get money | Their ports are open only to the same computer | manual check |
+| 20 | An engine stopped under load could take instruments again while stopping, so the other one had to wait 10 seconds | A stopping engine takes no new instruments | `ownership.spec.ts` |
+| 21 | With Redis down the order book answered 500 after 28 seconds | 503 at once | manual check |
+| 22 | The first engine did not start again after a crash | `restart: on-failure` | manual check |
 
 Also changed:
 
@@ -247,5 +251,7 @@ database, this test fails.
   deleted.
 - Not protected enough for real use: `/status`, `/metrics` and reconciliation
   need no login, CORS allows any site, login attempts are not limited, and up
-  to 20 orders can pass at the border of two seconds.
+  to 20 orders can pass at the border of two seconds. The secrets in
+  `.env.example` are public, so a real server needs its own.
+- Settlement trusts the queue, and Redis has no password.
 - No automatic test for the frontend reconnect logic.

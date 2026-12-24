@@ -23,6 +23,9 @@ interface Ownership {
 export class InstrumentOwnershipService implements OnModuleDestroy {
   private readonly logger = new Logger(InstrumentOwnershipService.name);
   private readonly owned = new Map<string, Ownership>();
+  // takeovers which are not finished yet, a shutdown waits for them
+  private readonly taking = new Set<Promise<void>>();
+  private stopping = false;
   private readonly ttlMs = Number(process.env.OWNER_TTL_MS ?? 10_000);
   // address other instances use to reach us + a part unique for this process
   private readonly id = `${
@@ -37,8 +40,20 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
   // Returns if the instrument is ours, throws NotOwnerException if it is not.
   // Must not run twice at once for one instrument (the caller queues it).
   async claim(instrument: string, onTakeover: Takeover): Promise<void> {
+    // a key taken now would stay after we exit, and block others for the TTL
+    if (this.stopping) throw this.stoppingError();
     if (this.owned.has(instrument)) return;
 
+    const takeover = this.takeOver(instrument, onTakeover);
+    this.taking.add(takeover);
+    try {
+      await takeover;
+    } finally {
+      this.taking.delete(takeover);
+    }
+  }
+
+  private async takeOver(instrument: string, onTakeover: Takeover): Promise<void> {
     const key = this.key(instrument);
     if (!(await this.lock.acquire(key, this.id, this.ttlMs))) {
       const holder = await this.lock.get(key);
@@ -56,6 +71,7 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
       const epoch = await this.nextEpoch(instrument);
       await onTakeover(epoch);
       if (lost) throw new ServiceUnavailableException('Біржа перемикається на інший сервер, спробуйте ще');
+      if (this.stopping) throw this.stoppingError(); // the catch gives the key back
       this.owned.set(instrument, { epoch, stop });
       this.logger.log(`Took ownership of ${instrument}, epoch ${epoch}`);
     } catch (err) {
@@ -101,11 +117,17 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
 
   // on normal shutdown give the keys back, so nobody waits for the TTL
   async onModuleDestroy() {
+    this.stopping = true;
+    await Promise.allSettled([...this.taking]);
     for (const [instrument, { stop }] of this.owned) {
       stop();
       await this.lock.release(this.key(instrument), this.id).catch(() => undefined);
     }
     this.owned.clear();
+  }
+
+  private stoppingError() {
+    return new ServiceUnavailableException('Біржа перемикається на інший сервер, спробуйте ще');
   }
 
   private key(instrument: string) {

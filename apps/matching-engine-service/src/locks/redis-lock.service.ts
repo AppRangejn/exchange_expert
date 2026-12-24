@@ -1,4 +1,8 @@
-import { Injectable, OnApplicationShutdown } from '@nestjs/common';
+import {
+  Injectable,
+  OnApplicationShutdown,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import Redis from 'ioredis';
 
 // Lua scripts run inside Redis as one step: nobody can slip in
@@ -23,16 +27,25 @@ return 0`;
 @Injectable()
 export class RedisLockService implements OnApplicationShutdown {
   private client: Redis;
+  // the connection was lost and is not back yet
+  private down = false;
 
   constructor() {
     this.client = new Redis({
       host: process.env.REDIS_HOST ?? 'localhost',
       port: Number(process.env.REDIS_PORT ?? 6379),
     });
+    this.client.on('close', () => (this.down = true));
+    this.client.on('ready', () => (this.down = false));
   }
 
   // the key expires after ttlMs, so a dead owner cannot hold it forever
   async acquire(key: string, ownerId: string, ttlMs: number): Promise<boolean> {
+    // answer at once: a command would wait for the connection for many seconds.
+    // No timeout on the client itself: one slow renewal would drop instruments
+    if (this.down) {
+      throw new ServiceUnavailableException('Біржа зараз недоступна, спробуйте ще');
+    }
     const result = await this.client.set(key, ownerId, 'PX', ttlMs, 'NX');
     return result === 'OK';
   }

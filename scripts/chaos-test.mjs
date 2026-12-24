@@ -1,7 +1,7 @@
 // Chaos test: kill the engine which owns an instrument while orders are coming
 // in, then check that nothing was lost, duplicated or paid twice.
 //
-//   ORDER_RATE_LIMIT=1000 docker compose up --build -d
+//   ORDER_RATE_LIMIT=1000 MAX_OPEN_ORDERS=100000 docker compose up --build -d
 //   node scripts/chaos-test.mjs
 //
 // Uses a new instrument and new users on every run, so it can be repeated.

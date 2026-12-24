@@ -9,7 +9,11 @@ import { OrdersService } from '../src/orders/orders.service';
 
 function createService() {
   const saved: TradeRecord[] = [];
-  const orders = { create: (data: Order[]) => data, save: async (data: Order[]) => data };
+  const orders = {
+    create: (data: Order[]) => data,
+    save: async (data: Order[]) => data,
+    count: async () => 0,
+  };
   const trades = { insert: jest.fn(async (rows: TradeRecord[]) => saved.push(...rows)) };
 
   const service = new OrdersService(

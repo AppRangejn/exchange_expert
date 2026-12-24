@@ -11,6 +11,7 @@ function createService() {
   let delay = 40;
   const rows = new Map<string, Order>();
   const fakeRepo = {
+    count: async () => 0,
     create: (order: Partial<Order>) => order,
     save: jest.fn(async (order: Partial<Order>) => {
       delay = Math.max(1, delay - 5);

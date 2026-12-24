@@ -136,7 +136,7 @@ because settlement only adds and subtracts.
 - JWT access and refresh tokens. Users can cancel only their own orders and see
   only their own wallet.
 - Input is validated: price 0.01 to 1,000,000,000, quantity up to 10,000,000.
-  At most 10 orders per second for one user.
+  At most 10 orders per second and 100 waiting orders for one user.
 - JSON logs with one trace ID from the order to the money movement.
 - `/metrics` on the engines and settlement, and the `/status` page on the
   website.
@@ -178,6 +178,7 @@ After the main work I went through the code again, one feature at a time.
 | 7 | A double click on "Submit" could place two orders | The button is off while the order is sent | manual check in the browser |
 | 8 | The order form did not accept `230,5` or `aapl` | A comma works as a dot, letters become capital | manual check in the browser |
 | 9 | With Redis down a new order got error 500 | It gets 503 (try again) | manual check |
+| 10 | One user could leave any number of orders waiting in memory, and "My orders" showed only the last 100, so older ones could not be cancelled | At most 100 waiting orders (error 409); all of them are listed | `open-orders.spec.ts` |
 
 Also changed, without a change in behaviour:
 
@@ -189,8 +190,8 @@ Also changed, without a change in behaviour:
 ## Chaos test
 
 ```bash
-# a higher limit, or the test stops at 10 orders per second
-ORDER_RATE_LIMIT=1000 docker compose up --build -d
+# higher limits, or the test stops at 10 orders per second and 100 waiting orders
+ORDER_RATE_LIMIT=1000 MAX_OPEN_ORDERS=100000 docker compose up --build -d
 node scripts/chaos-test.mjs
 ```
 

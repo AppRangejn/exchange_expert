@@ -6,6 +6,7 @@ import { Order } from './entities/order.entity';
 import { OrderBookService } from './order-book.service';
 import { SubmitOrderDto } from './dto/submit-order.dto';
 import { matchOrder, sortByPriceTimePriority } from './matcher';
+import type { MatchResult } from './order-book.types';
 import { InstrumentOwnershipService } from '../locks/instrument-ownership.service';
 import { BookFeedService } from './book-feed.service';
 import { PublicTrade } from './order-book.types';
@@ -15,6 +16,10 @@ import { count } from '../monitoring/metrics';
 @Injectable()
 export class OrdersService {
   private readonly logger = new Logger(OrdersService.name);
+
+  // waiting orders of one user; they all stay in memory and are copied and
+  // sorted on every new order, so there must be a limit
+  private readonly maxOpenOrders = Number(process.env.MAX_OPEN_ORDERS ?? 100);
 
   constructor(
     @InjectRepository(Order) private readonly orders: Repository<Order>,
@@ -88,9 +93,19 @@ export class OrdersService {
     });
   }
 
+  // every waiting order, so that each one can be cancelled, and the last 100
+  // finished ones
   async listOwn(ownerId: string): Promise<Order[]> {
-    // newest first, and never an unlimited list
-    return this.orders.find({ where: { ownerId }, order: { createdAt: 'DESC' }, take: 100 });
+    const [waiting, finished] = await Promise.all([
+      this.orders.find({ where: { ownerId, status: In(['open', 'partially_filled']) } }),
+      this.orders.find({
+        where: { ownerId, status: In(['filled', 'cancelled']) },
+        order: { createdAt: 'DESC' },
+        take: 100,
+      }),
+    ]);
+    // newest first
+    return [...waiting, ...finished].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   }
 
   async getDepth(instrument: string) {
@@ -156,6 +171,10 @@ export class OrdersService {
     const book = this.orderBook.snapshot(dto.instrument);
     const result = matchOrder(book, incoming);
 
+    // only an order which would have to wait counts: at the limit a user can
+    // still trade with the orders of others
+    if (result.restingOrder) await this.checkOpenOrders(ownerId);
+
     // save the new order, every order it matched and the trades in one
     // transaction, which fails if another instance has taken the instrument
     await this.ownership.write(dto.instrument, async (orders, trades) => {
@@ -183,25 +202,8 @@ export class OrdersService {
     });
     this.publishBook(dto.instrument);
 
-    // counted and logged only after the transaction succeeded
-    count('orders_accepted_total');
-    result.trades.forEach(() => count('trades_total'));
-    this.logger.log({
-      message: 'order accepted',
-      orderId: incoming.id,
-      instrument: incoming.instrument,
-      side: incoming.side,
-    });
-    for (const trade of result.trades) {
-      this.logger.log({
-        message: 'trade matched',
-        tradeId: trade.id,
-        buyOrderId: trade.buyOrderId,
-        sellOrderId: trade.sellOrderId,
-        price: trade.price,
-        quantity: trade.quantity,
-      });
-    }
+    // only after the transaction succeeded
+    this.recordAccepted(incoming, result.trades);
 
     // the saved trades are sent to the queue by TradePublisherService
     // neither the client nor the public feed learns who traded
@@ -216,6 +218,39 @@ export class OrdersService {
       this.feed.publishTrades(dto.instrument, trades);
     }
     return trades;
+  }
+
+  // queues are per instrument, so orders sent for several instruments at the
+  // same moment can pass the limit by a few; that does no harm
+  private async checkOpenOrders(ownerId: string): Promise<void> {
+    const open = await this.orders.count({
+      where: { ownerId, status: In(['open', 'partially_filled']) },
+    });
+    if (open >= this.maxOpenOrders) {
+      throw new ConflictException('Забагато відкритих заявок: спершу скасуйте якусь');
+    }
+  }
+
+  // counters for /metrics and the log lines of an accepted order
+  private recordAccepted(order: Order, trades: MatchResult['trades']): void {
+    count('orders_accepted_total');
+    trades.forEach(() => count('trades_total'));
+    this.logger.log({
+      message: 'order accepted',
+      orderId: order.id,
+      instrument: order.instrument,
+      side: order.side,
+    });
+    for (const trade of trades) {
+      this.logger.log({
+        message: 'trade matched',
+        tradeId: trade.id,
+        buyOrderId: trade.buyOrderId,
+        sellOrderId: trade.sellOrderId,
+        price: trade.price,
+        quantity: trade.quantity,
+      });
+    }
   }
 
   private async processCancel(instrument: string, orderId: string, ownerId: string): Promise<void> {

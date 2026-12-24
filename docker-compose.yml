@@ -28,6 +28,7 @@ services:
       DATABASE_HOST: exchange-db
       REDIS_HOST: redis
       ORDER_RATE_LIMIT: ${ORDER_RATE_LIMIT:-10}
+      MAX_OPEN_ORDERS: ${MAX_OPEN_ORDERS:-100}
     depends_on:
       - exchange-db
       - redis
@@ -42,6 +43,7 @@ services:
       DATABASE_HOST: exchange-db
       REDIS_HOST: redis
       ORDER_RATE_LIMIT: ${ORDER_RATE_LIMIT:-10}
+      MAX_OPEN_ORDERS: ${MAX_OPEN_ORDERS:-100}
       INSTANCE_ID: engine-2
       INSTANCE_URL: http://matching-engine-2:3001
     restart: on-failure

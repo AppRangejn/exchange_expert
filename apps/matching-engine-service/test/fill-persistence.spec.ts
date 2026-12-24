@@ -12,6 +12,7 @@ function createService() {
   const rows = new Map<string, Order>();
 
   const fakeRepo = {
+    count: async () => 0,
     create: (data: Order | Order[]) => data,
     save: async (data: Order | Order[]) => {
       for (const order of Array.isArray(data) ? data : [data]) {

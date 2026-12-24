@@ -48,6 +48,8 @@
     ],
     "rootDir": ".",
     "testRegex": "(/test/.*|\\.(test|spec))\\.ts$",
+    "testPathIgnorePatterns": ["/node_modules/", "/test/setup/"],
+    "setupFiles": ["<rootDir>/test/setup/redis-db.ts"],
     "transform": {
       "^.+\\.(t|j)s$": "ts-jest"
     }

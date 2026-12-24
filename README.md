@@ -137,7 +137,8 @@ because settlement only adds and subtracts.
 - JWT access and refresh tokens. Users can cancel only their own orders and see
   only their own wallet.
 - Input is validated: price 0.01 to 1,000,000,000, quantity up to 10,000,000.
-  At most 10 orders per second and 100 waiting orders for one user.
+  At most 10 new orders and 10 cancels per second, and 100 waiting orders, for
+  one user.
 - JSON logs with one trace ID from the order to the money movement.
 - `/metrics` on the engines and settlement, and the `/status` page on the
   website.

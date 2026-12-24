@@ -184,7 +184,7 @@ describe('submitOrder concurrency', () => {
       'bob',
     );
 
-    await expect(cancel).rejects.toThrow('Order not found');
+    await expect(cancel).rejects.toThrow('Заявку не знайдено');
     await expect(sell).resolves.toEqual([]);
   });
 });

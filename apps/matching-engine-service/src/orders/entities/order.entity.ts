@@ -6,12 +6,14 @@ export type OrderStatus = 'open' | 'partially_filled' | 'filled' | 'cancelled';
 @Entity('orders')
 // loading the book of an instrument, and checking that it exists
 @Index(['instrument', 'status'])
+// waiting orders of a user: the list and the count before a new one
+@Index(['ownerId', 'status'])
+// the newest finished orders of a user, read every few seconds by "my orders"
+@Index(['ownerId', 'createdAt'])
 export class Order {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  // every ownership check and "my orders" searches by owner
-  @Index()
   @Column()
   ownerId: string;
 

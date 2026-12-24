@@ -42,7 +42,7 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
     const key = this.key(instrument);
     if (!(await this.lock.acquire(key, this.id, this.ttlMs))) {
       const holder = await this.lock.get(key);
-      if (!holder) throw new ServiceUnavailableException('Owner is changing, try again');
+      if (!holder) throw new ServiceUnavailableException('Біржа перемикається на інший сервер, спробуйте ще');
       throw new NotOwnerException(holder.split('|')[0]);
     }
 
@@ -55,7 +55,7 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
     try {
       const epoch = await this.nextEpoch(instrument);
       await onTakeover(epoch);
-      if (lost) throw new ServiceUnavailableException('Ownership lost, try again');
+      if (lost) throw new ServiceUnavailableException('Біржа перемикається на інший сервер, спробуйте ще');
       this.owned.set(instrument, { epoch, stop });
       this.logger.log(`Took ownership of ${instrument}, epoch ${epoch}`);
     } catch (err) {
@@ -71,7 +71,7 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
     work: (orders: Repository<Order>, trades: Repository<TradeRecord>) => Promise<T>,
   ): Promise<T> {
     const mine = this.owned.get(instrument);
-    if (!mine) throw new ServiceUnavailableException('Ownership lost, try again');
+    if (!mine) throw new ServiceUnavailableException('Біржа перемикається на інший сервер, спробуйте ще');
 
     try {
       return await this.dataSource.transaction(async (manager) => {
@@ -81,7 +81,7 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
           lock: { mode: 'pessimistic_write' },
         });
         if (row?.epoch !== mine.epoch) {
-          throw new ServiceUnavailableException('Ownership lost, try again');
+          throw new ServiceUnavailableException('Біржа перемикається на інший сервер, спробуйте ще');
         }
         return work(manager.getRepository(Order), manager.getRepository(TradeRecord));
       });

@@ -22,10 +22,10 @@ describe('order rate limit', () => {
     jest.spyOn(Date, 'now').mockImplementation(() => now);
   });
 
-  const send = async (userId: string, headers: Record<string, string> = {}) => {
+  const send = async (userId: string, headers: Record<string, string> = {}, method = 'POST') => {
     const context = {
       switchToHttp: () => ({
-        getRequest: () => ({ user: { userId }, headers }),
+        getRequest: () => ({ user: { userId }, headers, method }),
         getResponse: () => ({ setHeader: jest.fn() }),
       }),
     } as unknown as ExecutionContext;
@@ -47,6 +47,16 @@ describe('order rate limit', () => {
 
     expect(await sendTimes(4, alice)).toEqual([200, 200, 200, 429]);
     expect(await send(randomUUID())).toBe(200);
+  });
+
+  it('limits cancels too, counted apart from new orders', async () => {
+    const alice = randomUUID();
+    await sendTimes(4, alice);
+
+    const cancels: number[] = [];
+    for (let i = 0; i < 4; i += 1) cancels.push(await send(alice, {}, 'DELETE'));
+
+    expect(cancels).toEqual([200, 200, 200, 429]);
   });
 
   it('allows again in the next second', async () => {

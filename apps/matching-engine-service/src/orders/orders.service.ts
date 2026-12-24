@@ -83,7 +83,7 @@ export class OrdersService {
     const findInstrument = async () => {
       const order = await this.orders.findOne({ where: { id: orderId, ownerId } });
       if (!order) {
-        throw new NotFoundException('Order not found');
+        throw new NotFoundException('Заявку не знайдено');
       }
       return order.instrument;
     };
@@ -257,10 +257,11 @@ export class OrdersService {
     // read the order again inside the queue: it could change while we waited
     const order = await this.orders.findOne({ where: { id: orderId, ownerId } });
     if (!order) {
-      throw new NotFoundException('Order not found');
+      throw new NotFoundException('Заявку не знайдено');
     }
     if (order.status === 'filled' || order.status === 'cancelled') {
-      throw new ConflictException(`Order is already ${order.status}`);
+      const state = order.status === 'filled' ? 'виконана' : 'скасована';
+      throw new ConflictException(`Заявка вже ${state}`);
     }
 
     // the remainder is kept: quantity - remaining is what was really traded

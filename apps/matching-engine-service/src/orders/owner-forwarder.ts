@@ -61,7 +61,7 @@ async function forward<T>(notOwner: NotOwnerException, req: IncomingRequest): Pr
     const code = (err as { cause?: { code?: string } }).cause?.code;
     if (code && NOT_CONNECTED.includes(code)) throw notOwner; // safe to retry
     // timeout or broken connection: the owner may have done the work
-    throw new GatewayTimeoutException('No answer from the owner, check your orders');
+    throw new GatewayTimeoutException('Сервер не відповів, перевірте свої заявки');
   }
   const data = text ? JSON.parse(text) : undefined;
   if (!res.ok) throw new HttpException(data, res.status);

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 interface Order {
   id: string;
@@ -28,29 +28,52 @@ export default function MyOrdersPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [loggedOut, setLoggedOut] = useState(false);
+  // orders whose cancel is on its way, their buttons are off
+  const [cancelling, setCancelling] = useState<ReadonlySet<string>>(new Set());
+
+  // answers may come back in another order than they were asked: a slow one,
+  // taken before a cancel, would bring the cancelled order back
+  const asked = useRef(0);
+  const shown = useRef(0);
 
   const load = useCallback(async () => {
+    const number = ++asked.current;
+    // true for an answer older than the one on the screen
+    const late = () => number < shown.current;
     try {
       const res = await fetch('/api/orders');
-      setLoggedOut(res.status === 401);
       const data = await res.json();
+      if (late()) return;
+      shown.current = number;
+      setLoggedOut(res.status === 401);
       if (!res.ok) throw new Error(data.error);
       setOrders(data);
       setLoadError(null);
     } catch (err) {
+      if (late()) return;
+      shown.current = number;
       setLoadError((err as Error).message);
     }
   }, []);
 
   useEffect(() => {
     load();
-    // somebody else may fill an order at any moment
-    const timer = setInterval(load, REFRESH_MS);
-    return () => clearInterval(timer);
+    // somebody else may fill an order at any moment. A hidden tab does not ask,
+    // it catches up as soon as it is opened again
+    const refresh = () => {
+      if (!document.hidden) load();
+    };
+    const timer = setInterval(refresh, REFRESH_MS);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [load]);
 
   async function cancel(id: string) {
     setCancelError(null);
+    setCancelling((ids) => new Set(ids).add(id));
     try {
       const res = await fetch(`/api/orders/${id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error((await res.json()).error);
@@ -58,6 +81,8 @@ export default function MyOrdersPage() {
       setCancelError((err as Error).message);
     }
     await load();
+    // only now: before the new list the button would be active again
+    setCancelling((ids) => new Set([...ids].filter((other) => other !== id)));
   }
 
   function table(title: string, rows: Order[]) {
@@ -92,7 +117,11 @@ export default function MyOrdersPage() {
                   </td>
                   <td>{STATUS_NAMES[o.status]}</td>
                   <td>
-                    {isActive(o) && <button onClick={() => cancel(o.id)}>Скасувати</button>}
+                    {isActive(o) && (
+                      <button disabled={cancelling.has(o.id)} onClick={() => cancel(o.id)}>
+                        Скасувати
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

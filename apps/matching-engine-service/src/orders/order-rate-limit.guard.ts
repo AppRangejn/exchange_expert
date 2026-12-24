@@ -17,8 +17,10 @@ if n == 1 then redis.call('expire', KEYS[1], 2) end
 return n`;
 
 /**
- * At most ORDER_RATE_LIMIT orders per second for one user. The counter is in
- * Redis, so both engines share it. Must run after JwtAuthGuard.
+ * At most ORDER_RATE_LIMIT new orders and ORDER_RATE_LIMIT cancels per second
+ * for one user, counted apart: whoever has just sent orders can still cancel
+ * them. The counters are in Redis, so both engines share them. Must run after
+ * JwtAuthGuard.
  */
 @Injectable()
 export class OrderRateLimitGuard implements CanActivate, OnApplicationShutdown {
@@ -35,7 +37,8 @@ export class OrderRateLimitGuard implements CanActivate, OnApplicationShutdown {
     if (isFromOtherEngine(req.headers)) return true;
 
     const second = Math.floor(Date.now() / 1000);
-    const key = `rate:orders:${req.user.userId}:${second}`;
+    const action = req.method === 'DELETE' ? 'cancels' : 'orders';
+    const key = `rate:${action}:${req.user.userId}:${second}`;
     let count: number;
     try {
       count = (await this.redis.eval(COUNT_SCRIPT, 1, key)) as number;
@@ -45,7 +48,7 @@ export class OrderRateLimitGuard implements CanActivate, OnApplicationShutdown {
     }
     if (count > this.limit) {
       context.switchToHttp().getResponse().setHeader('Retry-After', '1');
-      throw new HttpException('Забагато заявок, спробуйте за секунду', HttpStatus.TOO_MANY_REQUESTS);
+      throw new HttpException('Забагато запитів, спробуйте за секунду', HttpStatus.TOO_MANY_REQUESTS);
     }
     return true;
   }

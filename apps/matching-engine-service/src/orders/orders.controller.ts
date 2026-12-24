@@ -77,7 +77,9 @@ export class OrdersController {
   @ApiResponse({ status: 409, description: 'Already filled or cancelled' })
   @ApiResponse({ status: 503, description: 'The server of this instrument is not reachable, try again' })
   @ApiResponse({ status: 504, description: 'No answer from that server, the result is unknown' })
+  @ApiResponse({ status: 429, description: 'Too many cancels' })
   @Delete(':id')
+  @UseGuards(OrderRateLimitGuard)
   cancel(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
     return runOnOwner(req, () => this.orders.cancelOrder(id, req.user.userId));
   }

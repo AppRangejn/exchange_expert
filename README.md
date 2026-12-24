@@ -39,6 +39,9 @@ Every service has a `.env.example` file, and `docker compose` reads the settings
 from it. `ORDER_RATE_LIMIT` and `MAX_OPEN_ORDERS` can also be set in the command
 line before `docker compose up`.
 
+To open the website from another computer, set `NEXT_PUBLIC_WS_URL` before
+`docker compose up --build`, for example `ws://192.168.1.10:3001`.
+
 The secrets in these files are only for your own computer.
 
 ### Tests
@@ -48,6 +51,8 @@ docker compose up -d exchange-db redis
 cd apps/matching-engine-service && npm ci && npm test
 cd ../settlement-service && npm install && npm test
 ```
+
+Tests use Redis database 15, so they do not touch the queues of a running stack.
 
 GitHub Actions runs lint, type check, tests and build on every push and pull
 request.
@@ -107,7 +112,9 @@ anything.
 **Lost or double orders.** An accepted order is already in the database, so it
 is not lost. An order with error 503 is not saved. If the engine sends a request
 to the owner and gets no answer, the user gets error 504. The order may be saved
-or not, so the user should check "My orders" before sending it again.
+or not, so the user should check "My orders" before sending it again. The
+website does the same: after 10 seconds or a broken connection it asks the user
+to check "My orders".
 
 ## Exactly-once settlement
 
@@ -127,6 +134,9 @@ To check that trades and money agree, open
 `http://localhost:3002/trades/reconciliation`. To check one period, add
 `?from=2026-01-01&to=2026-02-01`. Only one check can run at a time, another one
 gets error 503.
+
+It also counts `missingTrades`: trades which the engine made more than a minute
+ago, but which were never settled.
 
 Database indexes: orders by owner, and by instrument and status; trades by
 buyer, seller, time and publish state; settled trades by time; ledger entries by
@@ -160,7 +170,8 @@ only adds and subtracts.
 
 ## Problems found
 
-Problems 1-14 were in the starter code. Problem 15 was in my own change.
+Problems 1-14 and 21 were in the starter code. Problems 15-20 were in my own
+changes.
 
 The five kinds of problems from the task are: concurrency (3, 4), the lock (10),
 another user's order (2), a website which is behind and does not know it (9),
@@ -183,6 +194,12 @@ and a test which always passed (1).
 | 13 | The website did not send the token, and every error became 400 | Login page, real status codes | checked in the browser |
 | 14 | `docker compose up` could not build the website | Fixed the code, added `.dockerignore` | CI job `docker` |
 | 15 | If the last book change was lost, the website stayed old | The engine tries to publish again, and every 5 seconds sends the last number; a page which is behind asks for the full book | `feed-recovery.spec.ts` |
+| 16 | A new owner could start with a smaller book number than the old one reached, so live updates were refused | The number starts at epoch × 1,000,000,000 | `restore-book.spec.ts` |
+| 17 | Reconciliation said `ok` even when a trade was never settled | It also compares with the trades of the engine | `settlement.spec.ts` |
+| 18 | Tests read the queues of a running stack and could confirm a real trade without moving money | Tests use their own Redis database | `test/setup/redis-db.ts` |
+| 19 | An order which filled about 7,000 small orders failed, and the small orders stayed in the book | Trades are inserted in parts inside one transaction | `trade-persistence.spec.ts` |
+| 20 | The website said "unavailable" after a lost answer, so the user could send the same order twice | 504 "check your orders" and a 10 s timeout | checked by hand |
+| 21 | Changing the websocket address had no effect in Docker | It is passed to the build of the image | checked by hand |
 
 ## Chaos test
 

@@ -44,7 +44,7 @@ export class OrderBookService {
   }
 
   // book loaded from the db by a new owner; seqStart is far ahead of the old
-  // owner's numbers, so clients see a gap and ask for a fresh snapshot
+  // owner's numbers, so an older book can never replace this one
   restore(instrument: string, book: BookSnapshot, seqStart: number): void {
     this.books.set(instrument, book);
     this.seqs.set(instrument, seqStart);

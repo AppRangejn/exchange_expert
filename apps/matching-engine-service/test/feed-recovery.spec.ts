@@ -20,10 +20,10 @@ describe('a lost book update', () => {
     const rooms = new Map([['ABC', 1], ['x1y2z3socketid', 1], ['user:alice', 1]]);
     gateway.server = { to, sockets: { adapter: { rooms } } } as unknown as OrdersGateway['server'];
 
-    await gateway.resendBooks();
+    await gateway.resendSeqs();
 
     expect(to.mock.calls).toEqual([['ABC']]);
-    expect(emit).toHaveBeenCalledWith('book', book(7));
+    expect(emit).toHaveBeenCalledWith('head', 7);
   });
 
   it('is published again if Redis did not take it', async () => {

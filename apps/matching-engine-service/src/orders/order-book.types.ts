@@ -34,6 +34,14 @@ export interface DepthLevel {
   quantity: string;
 }
 
+// what changed between two books; levels carry their new quantity, not a difference
+export interface BookDelta {
+  prevSeq: number; // applies only to the book with this number
+  seq: number;
+  bids: DepthLevel[];
+  asks: DepthLevel[];
+}
+
 export interface BookDepth {
   seq: number; // grows by 1 on every change of this instrument's book
   bids: DepthLevel[];

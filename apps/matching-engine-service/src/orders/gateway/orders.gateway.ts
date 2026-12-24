@@ -8,7 +8,9 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Repository } from 'typeorm';
+import { diffBooks } from '../book-delta';
 import { BookFeedService } from '../book-feed.service';
+import { BookDepth } from '../order-book.types';
 import { INSTRUMENT_PATTERN } from '../dto/submit-order.dto';
 import { TradeRecord } from '../entities/trade.entity';
 import { OrdersService } from '../orders.service';
@@ -26,9 +28,8 @@ interface SubscribeCount {
 }
 
 /**
- * Трансляція оновлень order book підписаним клієнтам. Кожен клієнт
- * підписується на конкретний інструмент і отримує знімок глибини ринку
- * після кожної зміни.
+ * Live order book over websocket. A client subscribes to one instrument, gets
+ * the whole book once and then only the price levels which changed.
  */
 @WebSocketGateway({ cors: { origin: '*' } })
 export class OrdersGateway implements OnGatewayConnection, OnModuleInit, OnModuleDestroy {
@@ -37,6 +38,8 @@ export class OrdersGateway implements OnGatewayConnection, OnModuleInit, OnModul
 
   private resendTimer?: NodeJS.Timeout;
   private resending = false;
+  // the book last sent to each room, the next change is counted from it
+  private readonly sent = new Map<string, BookDepth>();
   // dropped by itself together with the connection
   private readonly subscribes = new WeakMap<Socket, SubscribeCount>();
 
@@ -48,23 +51,31 @@ export class OrdersGateway implements OnGatewayConnection, OnModuleInit, OnModul
 
   async onModuleInit() {
     // the book may come from another instance
-    await this.feed.onBook((instrument, depth) => {
-      this.server.to(instrument).emit('book', depth);
-    });
+    await this.feed.onBook((instrument, depth) => this.sendChanges(instrument, depth));
     await this.feed.onTrades((instrument, trades) => {
       for (const trade of trades) this.server.to(instrument).emit('trade', trade);
     });
-    this.resendTimer = setInterval(() => void this.resendBooks(), RESEND_MS);
+    this.resendTimer = setInterval(() => void this.resendSeqs(), RESEND_MS);
   }
 
   onModuleDestroy() {
     clearInterval(this.resendTimer);
   }
 
+  // Watchers get only what changed. The first time there is nothing to compare
+  // with, so the whole book goes out
+  sendChanges(instrument: string, depth: BookDepth): void {
+    const previous = this.sent.get(instrument);
+    this.sent.set(instrument, depth);
+    const room = this.server.to(instrument);
+    if (previous) room.emit('delta', diffBooks(previous, depth));
+    else room.emit('book', depth);
+  }
+
   // A client sees a missed update only when the next one arrives. If the lost
-  // one was the last, nothing arrives, so the latest book is repeated: a client
-  // which has it ignores it, one which is behind catches up
-  async resendBooks(): Promise<void> {
+  // one was the last, nothing arrives, so the latest number is repeated: a
+  // client which is behind asks for the full book
+  async resendSeqs(): Promise<void> {
     if (this.resending) return; // the previous round is still working
     this.resending = true;
     try {
@@ -72,7 +83,7 @@ export class OrdersGateway implements OnGatewayConnection, OnModuleInit, OnModul
         if (!INSTRUMENT_PATTERN.test(room)) continue;
         const stored = await this.feed.latest(room).catch(() => null);
         // only to our own clients, every instance does this for itself
-        if (stored) this.server.to(room).emit('book', stored);
+        if (stored) this.server.to(room).emit('head', stored.seq);
       }
     } finally {
       this.resending = false;
@@ -105,7 +116,7 @@ export class OrdersGateway implements OnGatewayConnection, OnModuleInit, OnModul
     });
     client.emit('trades', recent);
 
-    // full picture on request; later changes arrive as 'book'
+    // full picture on request; later changes arrive as 'delta'
     try {
       client.emit('snapshot', await this.orders.getDepth(instrument));
     } catch {

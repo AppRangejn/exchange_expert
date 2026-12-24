@@ -138,7 +138,7 @@ export class OrdersService {
       },
       epoch * 1_000_000,
     );
-    // connected clients see the jump in numbers and ask for a fresh snapshot
+    // watchers get the difference from the last book they were sent
     this.publishBook(instrument);
     this.lastTimes.set(instrument, Math.max(0, ...open.map((o) => o.createdAt.getTime())));
   }

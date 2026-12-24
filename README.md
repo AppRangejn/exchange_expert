@@ -73,9 +73,10 @@ order (HTTP)
 The order book does not depend on the queue. The queue only carries finished
 trades to settlement.
 
-Every book update has a sequence number. If the website sees a gap or
-reconnects, it asks for a full snapshot and shows the status `stale` or
-`reconnecting`.
+The website gets the whole book once, then only the price levels which
+changed. Every change names the sequence number it was counted from. If that is
+not the number on the screen, or the website reconnects, it asks for the whole
+book again and shows the status `stale` or `reconnecting`.
 
 ## Failover
 
@@ -161,7 +162,7 @@ Problems 1-14 were in the starter code. Problem 15 was in my own change.
 | 12 | No sensible limits for price and quantity; big numbers lost precision | Limits, error 400 | `order-limits.spec.ts` |
 | 13 | The website did not send the token, and every error became 400 | Login page, real status codes | manual check in the browser |
 | 14 | `docker compose up` could not build the frontend | Fixed the code, added `.dockerignore` | CI job `docker` |
-| 15 | If the last book update was lost, the website stayed old | Publish is retried; the newest book is sent again every 5 seconds | `feed-recovery.spec.ts` |
+| 15 | If the last book update was lost, the website stayed old | Publish is retried; the newest sequence number is sent again every 5 seconds, and a page which is behind asks for the whole book | `feed-recovery.spec.ts` |
 
 ## Found later in code review
 

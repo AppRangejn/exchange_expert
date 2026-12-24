@@ -77,6 +77,19 @@ describe('book of a new owner', () => {
 
     await service.submitOrder({ instrument: 'AAPL', side: 'buy', price: 1, quantity: 1 }, 'bob');
 
-    expect(book.depth('AAPL').seq).toBe(5_000_001);
+    expect(book.depth('AAPL').seq).toBe(5_000_000_001);
+  });
+
+  it('stays above the old owner even after millions of its updates', async () => {
+    const order = { instrument: 'AAPL', side: 'buy', price: 1, quantity: 1 } as const;
+    const old = newOwner(open, 5);
+    const next = newOwner(open, 6);
+
+    await old.service.submitOrder(order, 'bob');
+    await next.service.submitOrder(order, 'bob');
+
+    // Redis refuses a book whose number is not higher than the stored one
+    const afterLongLife = old.book.depth('AAPL').seq + 5_000_000;
+    expect(next.book.depth('AAPL').seq).toBeGreaterThan(afterLongLife);
   });
 });

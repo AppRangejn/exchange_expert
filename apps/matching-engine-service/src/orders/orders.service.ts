@@ -136,7 +136,8 @@ export class OrdersService {
         bids: sortByPriceTimePriority(open.filter((o) => o.side === 'buy'), 'buy'),
         asks: sortByPriceTimePriority(open.filter((o) => o.side === 'sell'), 'sell'),
       },
-      epoch * 1_000_000,
+      // room for a billion changes of one owner; exact up to epoch 9 000 000
+      epoch * 1_000_000_000,
     );
     // watchers get the difference from the last book they were sent
     this.publishBook(instrument);

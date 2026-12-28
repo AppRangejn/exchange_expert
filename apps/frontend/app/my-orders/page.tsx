@@ -2,27 +2,10 @@
 
 import Link from 'next/link';
 import { useCallback, useRef, useState } from 'react';
+import { OrdersTable } from '@/components/my-orders/orders-table';
 import { usePolling } from '@/hooks/use-polling';
-import { short } from '@/lib/numbers';
-
-interface Order {
-  id: string;
-  instrument: string;
-  side: 'buy' | 'sell';
-  price: string;
-  quantity: string;
-  remainingQuantity: string;
-  status: 'open' | 'partially_filled' | 'filled' | 'cancelled';
-}
-
-const STATUS_NAMES: Record<Order['status'], string> = {
-  open: 'чекає',
-  partially_filled: 'виконана частково',
-  filled: 'виконана',
-  cancelled: 'скасована',
-};
-
-const isActive = (o: Order) => o.status === 'open' || o.status === 'partially_filled';
+import { isActive } from '@/lib/my-orders/is-active';
+import type { Order } from '@/lib/my-orders/types';
 
 export default function MyOrdersPage() {
   const [orders, setOrders] = useState<Order[] | null>(null); // null = still loading
@@ -74,53 +57,6 @@ export default function MyOrdersPage() {
     setCancelling((ids) => new Set([...ids].filter((other) => other !== id)));
   }
 
-  function table(title: string, rows: Order[]) {
-    return (
-      <section className="card">
-        <h3>{title}</h3>
-        {rows.length === 0 ? (
-          <p className="muted">Порожньо</p>
-        ) : (
-          <table className="orders">
-            <thead>
-              <tr>
-                <th>Інструмент</th>
-                <th>Напрям</th>
-                <th className="num">Ціна</th>
-                <th className="num">Виконано</th>
-                <th>Статус</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((o) => (
-                <tr key={o.id}>
-                  <td>{o.instrument}</td>
-                  <td className={o.side}>{o.side === 'buy' ? 'Купівля' : 'Продаж'}</td>
-                  <td className="num" data-label="Ціна">
-                    {o.price}
-                  </td>
-                  <td className="num" data-label="Виконано">
-                    {short((Number(o.quantity) - Number(o.remainingQuantity)).toFixed(8))} з{' '}
-                    {short(o.quantity)}
-                  </td>
-                  <td>{STATUS_NAMES[o.status]}</td>
-                  <td>
-                    {isActive(o) && (
-                      <button disabled={cancelling.has(o.id)} onClick={() => cancel(o.id)}>
-                        Скасувати
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
-    );
-  }
-
   return (
     <main>
       <h1>Мої заявки</h1>
@@ -136,11 +72,18 @@ export default function MyOrdersPage() {
             !loadError && <p>Завантаження…</p>
           ) : (
             <>
-              {table('Активні', orders.filter(isActive))}
-              {table(
-                'Історія',
-                orders.filter((o) => !isActive(o)),
-              )}
+              <OrdersTable
+                title="Активні"
+                rows={orders.filter(isActive)}
+                cancelling={cancelling}
+                onCancel={cancel}
+              />
+              <OrdersTable
+                title="Історія"
+                rows={orders.filter((o) => !isActive(o))}
+                cancelling={cancelling}
+                onCancel={cancel}
+              />
             </>
           )}
         </>

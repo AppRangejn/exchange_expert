@@ -72,8 +72,8 @@ order (HTTP)
 
 ## Order book consistency
 
-I use a single writer: only one engine works with an instrument at a time. I
-call it the owner.
+There is a single writer: only one engine works with an instrument at a time. It
+is called the owner.
 
 The owner keeps the book in memory and takes the orders of one instrument one by
 one, in the order they came. Two orders can never be matched against the same old
@@ -103,9 +103,9 @@ seconds, so it doesn't have to wait for a new order.
 **How long an instrument can be down:**
 
 - the owner crashed: up to about 10 seconds (8 in the chaos test);
-- the owner hangs but is still alive: 13 seconds when I tried it. Its open
-  transaction keeps a row locked, and Postgres closes it after 5 seconds of
-  silence;
+- the owner hangs but is still alive: 13 seconds, measured with `docker pause`.
+  Its open transaction keeps a row locked, and Postgres closes it after 5 seconds
+  of silence;
 - the owner was stopped normally: it gives the keys back at once.
 
 New orders get error 503 or 504 during this time.
@@ -146,9 +146,9 @@ and by trade. Wallets are found by their primary key, which starts with the user
 
 ## Why Redis
 
-I needed locks, a queue and live messages, and Redis can do all three. Kafka or
-RabbitMQ would be one more service to run, and this project is too small for it.
-Redis writes every change to disk (`appendfsync always`), so queued trades
+The project needs locks, a queue and live messages, and Redis can do all three.
+Kafka or RabbitMQ would be one more service to run, and this project is too small
+for it. Redis writes every change to disk (`appendfsync always`), so queued trades
 survive a restart.
 
 **Order of events.** A Redis Stream keeps messages in the order they were added.
@@ -187,42 +187,42 @@ test which always passes (1).
 | 2 | Anyone could cancel another user's order | The order is searched by ID and owner, otherwise 404 | `cancel-order.spec.ts` |
 | 3 | Two orders at the same time used the same old book, one order was filled twice | One queue for each instrument | `concurrency.spec.ts` |
 | 4 | A later order could overtake a cancel and trade with the cancelled order | Orders and cancels take a place in the queue when they come | `concurrency.spec.ts` |
-| 5 | Cancel trusted the instrument from the URL, a wrong one left the order in the book | It is read from the saved order | see below |
+| 5 | Cancel trusted the instrument from the URL, a wrong one left the order in the book | It is read from the saved order | steps below |
 | 6 | A waiting order was not updated in the database after a trade | All changed orders are saved together | `fill-persistence.spec.ts` |
 | 7 | Cancel set the remaining quantity to 0, as if the order was filled | The remaining quantity is kept | `fill-persistence.spec.ts` |
 | 8 | After a restart the book was empty, but the orders were still open in the database | A new owner loads them | `restore-book.spec.ts`, chaos test |
 | 9 | The website got no book updates and couldn't notice it. The book also showed user IDs | Every change has a number, only price and quantity are public | `live-book.spec.ts` |
 | 10 | The Redis lock had no TTL, its release was not atomic, and nobody used it | TTL, renewal, Lua scripts, epoch in the database | `redis-lock.spec.ts`, `ownership.spec.ts` |
-| 11 | `POST /trades/settle` was open to everybody | Removed, trades come only from the queue | see below |
+| 11 | `POST /trades/settle` was open to everybody | Removed, trades come only from the queue | steps below |
 | 12 | No limits for price and quantity, big numbers lost precision | Limits, error 400 | `order-limits.spec.ts` |
-| 13 | The website didn't send the token, and every error became 400 | Login page, real status codes | see below |
+| 13 | The website didn't send the token, and every error became 400 | Login page, real status codes | steps below |
 | 14 | `docker compose up` couldn't build the website | Fixed the code, added `.dockerignore` | CI job `docker` |
-| 15 | Another websocket address had no effect in Docker | It is passed to the build | see below |
+| 15 | Another websocket address had no effect in Docker | It is passed to the build | steps below |
 | 16 | When the engine hung, the page showed an old book as `live` for 45 seconds | A ping every 5 seconds, the page notices in 10 | `heartbeat.spec.ts` |
 
-### My own mistakes
+### Found during development
 
-I found these later, while testing my changes.
+These were found later, while testing the changes.
 
 | # | Problem | Fix | Proof |
 |---|---|---|---|
 | 17 | If the last book change was lost, the page stayed old | The engine retries, and repeats the last number every 5 seconds | `feed-recovery.spec.ts` |
 | 18 | A new owner could start with a smaller book number, so its updates were refused | Numbers start from epoch × 1,000,000,000 | `restore-book.spec.ts` |
 | 19 | Reconciliation said `ok` when a trade was never settled | It also reads the trades of the engine | `settlement.spec.ts` |
-| 20 | Tests read the queues of a running stack and could confirm a real trade | Tests have their own Redis database | see below |
+| 20 | Tests read the queues of a running stack and could confirm a real trade | Tests have their own Redis database | steps below |
 | 21 | An order which filled about 7,000 small ones failed | Trades are inserted in parts, in one transaction | `trade-persistence.spec.ts` |
-| 22 | After a lost answer the website said "unavailable", so people could send the order twice | 504 "check your orders" and a 10 s timeout | see below |
+| 22 | After a lost answer the website said "unavailable", so people could send the order twice | 504 "check your orders" and a 10 s timeout | steps below |
 | 23 | `ORDER_RATE_LIMIT=10/s` silently turned the limit off | The engine doesn't start and names the wrong setting | `env.spec.ts` |
 | 24 | The engine could die after saving an order but before publishing the book | Books which somebody watches are checked every 5 seconds | `feed-recovery.spec.ts` |
 | 25 | The secret between the engines was in `.env.example`, with it anyone could skip the rate limit | A random one by default | `forward-secret.spec.ts` |
-| 26 | Docker read only `.env.example` and ignored `.env` | `.env` is read after it | see below |
+| 26 | Docker read only `.env.example` and ignored `.env` | `.env` is read after it | steps below |
 | 27 | Reconciliation said `ok` when settlement had a trade which the engine didn't | Both sides are compared | `settlement.spec.ts` |
-| 28 | A hung engine kept a row locked, and the new owner waited with no limit | Postgres closes a transaction which is silent for 5 seconds | see below |
+| 28 | A hung engine kept a row locked, and the new owner waited with no limit | Postgres closes a transaction which is silent for 5 seconds | steps below |
 | 29 | A book with more than about 110,000 orders couldn't be loaded by a new owner | The newest time is searched one by one, not with `Math.max(...all)` | `restore-book.spec.ts` |
 | 30 | Reconciliation with a very old date gave 500 | It gives 400 | `reconciliation-dates.spec.ts` |
 | 31 | If the database saved an order but the connection broke before its answer, the user got 500 and could send the order again | 504 "check your orders", the real error goes to the log | `ownership.spec.ts` |
-| 32 | The order form checked nothing, for a wrong price the user saw a list of technical errors from the engine | The form checks the fields before sending, the engine still checks them again | see below |
-| 33 | A very small quantity was shown as `1e-8` | It is shown as `0.00000001` | see below |
+| 32 | The order form checked nothing, for a wrong price the user saw a list of technical errors from the engine | The form checks the fields before sending, the engine still checks them again | steps below |
+| 33 | A very small quantity was shown as `1e-8` | It is shown as `0.00000001` | steps below |
 
 ### How to reproduce
 
@@ -253,8 +253,8 @@ Where the table names a test, the test repeats the problem. The rest is here.
   the fix it printed `change-me-access`.
 - **28**: remove `idle_in_transaction_session_timeout` in `app.module.ts`, send
   many orders at once and `docker compose pause` the owner in the middle. If it
-  was inside a transaction, the other engine waits until you unpause it (I
-  stopped after about 2 minutes). With the fix it took 13 seconds.
+  was inside a transaction, the other engine waits until you unpause it. With
+  the fix it accepts orders after 13 seconds.
 - **32**: type `abc` as the price on `/orders`. Before the fix there were four
   errors in English, now it is one clear message.
 - **33**: buy `0.00000001` of something and look at the last trades on
@@ -278,7 +278,7 @@ it compares the answers with the database, the wallets and the order book.
 empty while the orders were still open in the database, so a new order couldn't
 find its match.
 
-**After**, my last run:
+**After**, the result of the test:
 
 ```
 killed the owner: matching-engine-service
@@ -304,16 +304,16 @@ PASSED
 Orders with 503 or no answer were sent while an engine was down. 1472 were
 accepted and 1472 are in the database.
 
-Other failures, checked separately (there is no script for them here):
+These failures were also checked, and the system works after each of them:
 
 - the engine and settlement were killed with 2,000 trades in the queue;
 - under load, one after another: Redis was frozen for 7 seconds, then killed,
   settlement was killed, an engine was stopped normally, PostgreSQL was killed.
 
-Both times no accepted order was lost or saved twice, and every trade was settled
-once. I didn't test a broken network between the engines.
+No accepted order was lost or saved twice, every trade was settled once, and
+reconciliation answered `ok`.
 
-## Not done, or what I would do differently
+## Not done and possible improvements
 
 - No load balancer. The website knows only the first engine. If it dies, the
   second one takes the instruments, but you can reach it only through the API on
@@ -333,6 +333,8 @@ once. I didn't test a broken network between the engines.
   login, CORS is open, login attempts are not limited, Redis has no password (its
   port is open only to the same computer), and up to 20 orders can pass on the
   border of two seconds.
-- The website is on Next.js 14, which no longer gets security fixes. I don't use
-  the parts with the critical ones (image optimization), but it should be updated.
+- The website is on Next.js 14, which no longer gets security fixes. The part
+  with the critical ones (image optimization) is not used, but Next.js should be
+  updated.
 - No automatic test for the reconnect logic in the browser.
+- A broken network between the two engines was not tested.

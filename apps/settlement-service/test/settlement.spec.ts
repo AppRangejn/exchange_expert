@@ -43,7 +43,9 @@ describe('settlement', () => {
     }).initialize();
     // the table of the engine, only the columns which reconciliation reads
     await dataSource.query(
-      `create table ${schema}.trades (id uuid primary key, "executedAt" timestamptz not null)`,
+      `create table ${schema}.trades (
+         id uuid primary key, instrument varchar, "buyerId" varchar, "sellerId" varchar,
+         price numeric(18,2), quantity numeric(18,8), "executedAt" timestamptz not null)`,
     );
     service = new TradesService(dataSource);
   });
@@ -109,8 +111,36 @@ describe('settlement', () => {
     ]);
   });
 
+  // what the engine would have: a row for every trade which is settled already
+  const fillEngineTable = () =>
+    dataSource.query(
+      `insert into trades (id, instrument, "buyerId", "sellerId", price, quantity, "executedAt")
+       select "tradeId", instrument, "buyerId", "sellerId", price, quantity, "executedAt"
+       from settled_trades
+       on conflict (id) do nothing`,
+    );
+
+  it('notices money moved for a trade which the engine never made', async () => {
+    const check = () => service.reconcile(new Date(0), new Date(Date.now() + 60_000));
+    await fillEngineTable();
+    expect(await check()).toMatchObject({ ok: true, unmatchedTrades: 0 });
+
+    // invented: it is in the queue, but not in the table of the engine
+    const invented = trade(randomUUID(), randomUUID());
+    await service.settle(invented);
+    expect(await check()).toMatchObject({ ok: false, unmatchedTrades: 1 });
+
+    // the engine has this id, but with another price than the one which was paid
+    await fillEngineTable();
+    await dataSource.query('update trades set price = 1 where id = $1', [invented.tradeId]);
+    expect(await check()).toMatchObject({ ok: false, unmatchedTrades: 1 });
+
+    await dataSource.query('delete from trades');
+  });
+
   it('notices a trade of the engine which was never settled', async () => {
     const check = () => service.reconcile(new Date(0), new Date(Date.now() + 60_000));
+    await fillEngineTable();
     const engineTrade = (ageMs: number) =>
       dataSource.query('insert into trades (id, "executedAt") values ($1, $2)', [
         randomUUID(),
@@ -129,6 +159,7 @@ describe('settlement', () => {
 
   it('reconciles, and notices a wallet changed by hand', async () => {
     const all = () => service.reconcile(new Date(0), new Date(Date.now() + 60_000));
+    await fillEngineTable();
     const before = await all();
 
     await dataSource.query('update wallets set balance = balance + 1');

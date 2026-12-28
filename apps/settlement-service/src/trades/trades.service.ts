@@ -11,6 +11,7 @@ export interface Reconciliation {
   unbalancedAssets: string[]; // ledger does not sum to zero
   wrongWallets: number; // balance differs from the ledger history
   missingTrades: number; // made by the engine, but never settled
+  unmatchedTrades: number; // settled, but the engine has no such trade
 }
 
 // a younger trade may still be on its way through the queue
@@ -117,16 +118,32 @@ export class TradesService {
            and not exists (select 1 from settled_trades s where s."tradeId" = t.id)`,
         [from, to, new Date(Date.now() - SETTLE_WITHIN_MS)],
       );
+      // and the other way round: money moved for a trade which the engine does
+      // not have, or has with other numbers or other people. No waiting time
+      // here: the engine saves a trade before it sends it to the queue
+      const [{ unmatched }] = await manager.query(
+        `select count(*)::int as unmatched
+         from settled_trades s
+         where s."executedAt" >= $1 and s."executedAt" < $2
+           and not exists (
+             select 1 from trades t
+             where t.id = s."tradeId" and t.instrument = s.instrument
+               and t."buyerId" = s."buyerId" and t."sellerId" = s."sellerId"
+               and t.price = s.price and t.quantity = s.quantity)`,
+        [from, to],
+      );
       return {
         ...totals,
         unbalancedAssets: unbalanced.map((row) => row.asset),
         wrongWallets: wrong,
         missingTrades: missing,
+        unmatchedTrades: unmatched,
         ok:
           totals.tradedValue === totals.cashMoved &&
           unbalanced.length === 0 &&
           wrong === 0 &&
-          missing === 0,
+          missing === 0 &&
+          unmatched === 0,
       };
     });
   }

@@ -148,6 +148,9 @@ gets error 503.
 It also counts `missingTrades`: trades which the engine made more than a minute
 ago, but which were never settled.
 
+And `unmatchedTrades`: trades which were settled, but the engine has no such
+trade, or has it with another price, quantity, buyer or seller.
+
 Database indexes: orders by owner, and by instrument and status; trades by
 buyer, seller, time and publish state; settled trades by time; ledger entries by
 user and by trade.
@@ -180,7 +183,7 @@ only adds and subtracts.
 
 ## Problems found
 
-Problems 1-14 and 21 were in the starter code. Problems 15-20 and 22-25 were in
+Problems 1-14 and 21 were in the starter code. Problems 15-20 and 22-26 were in
 my own changes.
 
 The five kinds of problems from the task are: concurrency (3, 4), the lock (10),
@@ -214,6 +217,7 @@ and a test which always passed (1).
 | 23 | The engine could die after saving an order but before publishing the book; watchers saw the old book as `live` until somebody used the instrument | Every 5 s the engine asks for the depth of watched instruments, so a free one is loaded from the database and published | `feed-recovery.spec.ts`, checked by hand with a forced crash |
 | 24 | The secret between the engines was public in `.env.example`, so any user could send it in a header and skip the rate limit | No default value: a random secret is made and shared through Redis | `forward-secret.spec.ts` |
 | 25 | `docker compose` read only `.env.example`, so a user's own `.env` had no effect | `.env` is read after the example | checked by hand |
+| 26 | Reconciliation said `ok` when money moved for a trade which the engine never made, or with another price | Every settled trade must also be in the table of the engine, with the same numbers and people | `settlement.spec.ts` |
 
 ## Chaos test
 

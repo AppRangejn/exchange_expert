@@ -282,9 +282,12 @@ find its match.
 
 ```
 killed the owner: matching-engine-service
-sent 2523 orders, answers: {"0":742,"201":1481,"503":300} (0 = no answer)
-orders in db 1481, trades 1294
-first order accepted after the kill: 8.1 s later
+started matching-engine-service again
+sent 2510 orders, answers: {"0":757,"201":1472,"503":281} (0 = no answer)
+orders in db 1472, trades 1296
+first order accepted after the kill: 8.0 s later
+ok   the rate limit did not get in the way
+ok   orders were accepted both before and after the kill
 ok   no accepted order is lost
 ok   no order is stored twice
 ok   refused orders are not stored
@@ -293,15 +296,22 @@ ok   every trade is settled exactly once
 ok   wallets match the trades
 ok   reconciliation: money adds up
 ok   the book equals the open orders in the db
+ok   the book is not crossed (no missed match)
+
 PASSED
 ```
 
-(I left out a few lines.) Orders with 503 or no answer were sent while an engine
-was down. 1481 were accepted and 1481 are in the database.
+Orders with 503 or no answer were sent while an engine was down. 1472 were
+accepted and 1472 are in the database.
 
-I also killed the engine and settlement with 2,000 trades in the queue, and every
-trade was settled once. Restarting Redis and PostgreSQL was fine too, but I didn't
-test Redis going down under load.
+Other failures, checked separately (there is no script for them here):
+
+- the engine and settlement were killed with 2,000 trades in the queue;
+- under load, one after another: Redis was frozen for 7 seconds, then killed,
+  settlement was killed, an engine was stopped normally, PostgreSQL was killed.
+
+Both times no accepted order was lost or saved twice, and every trade was settled
+once. I didn't test a broken network between the engines.
 
 ## Not done, or what I would do differently
 

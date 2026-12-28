@@ -1,0 +1,9 @@
+# Higher limits for the chaos test (scripts/chaos-test.mjs), never for real use
+services:
+  matching-engine-service:
+    environment: &chaos-limits
+      ORDER_RATE_LIMIT: 1000
+      MAX_OPEN_ORDERS: 100000
+
+  matching-engine-2:
+    environment: *chaos-limits

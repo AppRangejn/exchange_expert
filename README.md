@@ -36,8 +36,18 @@ private window.
 ### Configuration
 
 Every service has a `.env.example` file, and `docker compose` reads the settings
-from it. `ORDER_RATE_LIMIT` and `MAX_OPEN_ORDERS` can also be set in the command
-line before `docker compose up`.
+from it. To change a setting, put it into a `.env` file in the same folder: its
+values replace the example ones. This needs Docker Compose 2.24 or newer.
+`WALLET_SECRET` must be the same for the engine and settlement.
+
+```bash
+# apps/matching-engine-service/.env
+JWT_ACCESS_SECRET=a-long-random-text
+JWT_REFRESH_SECRET=another-long-random-text
+```
+
+The engines need one more secret to talk to each other. It has no default value:
+if `FORWARD_SECRET` is not set, a random one is made and shared through Redis.
 
 To open the website from another computer, set `NEXT_PUBLIC_WS_URL` before
 `docker compose up --build`, for example `ws://192.168.1.10:3001`.
@@ -170,8 +180,8 @@ only adds and subtracts.
 
 ## Problems found
 
-Problems 1-14 and 21 were in the starter code. Problems 15-20 and 22 were in my
-own changes.
+Problems 1-14 and 21 were in the starter code. Problems 15-20 and 22-25 were in
+my own changes.
 
 The five kinds of problems from the task are: concurrency (3, 4), the lock (10),
 another user's order (2), a website which is behind and does not know it (9),
@@ -201,6 +211,9 @@ and a test which always passed (1).
 | 20 | The website said "unavailable" after a lost answer, so the user could send the same order twice | 504 "check your orders" and a 10 s timeout | checked by hand |
 | 21 | Changing the websocket address had no effect in Docker | It is passed to the build of the image | checked by hand |
 | 22 | A wrong value like `ORDER_RATE_LIMIT=10/s` turned the limit off without any sign | The engine does not start and says which setting is wrong | `env.spec.ts` |
+| 23 | The engine could die after saving an order but before publishing the book; watchers saw the old book as `live` until somebody used the instrument | Every 5 s the engine asks for the depth of watched instruments, so a free one is loaded from the database and published | `feed-recovery.spec.ts`, checked by hand with a forced crash |
+| 24 | The secret between the engines was public in `.env.example`, so any user could send it in a header and skip the rate limit | No default value: a random secret is made and shared through Redis | `forward-secret.spec.ts` |
+| 25 | `docker compose` read only `.env.example`, so a user's own `.env` had no effect | `.env` is read after the example | checked by hand |
 
 ## Chaos test
 
@@ -208,7 +221,7 @@ The test needs higher limits, or it stops at 10 orders per second and 100
 waiting orders.
 
 ```bash
-ORDER_RATE_LIMIT=1000 MAX_OPEN_ORDERS=100000 docker compose up --build -d
+docker compose -f docker-compose.yml -f docker-compose.chaos.yml up --build -d
 node scripts/chaos-test.mjs
 ```
 

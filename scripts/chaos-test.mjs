@@ -1,7 +1,7 @@
 // Chaos test: kill the engine which owns an instrument while orders are coming
 // in, then check that nothing was lost, duplicated or paid twice.
 //
-//   ORDER_RATE_LIMIT=1000 MAX_OPEN_ORDERS=100000 docker compose up --build -d
+//   docker compose -f docker-compose.yml -f docker-compose.chaos.yml up --build -d
 //   node scripts/chaos-test.mjs
 //
 // Uses a new instrument and new users on every run, so it can be repeated.
@@ -140,7 +140,7 @@ if (survivedBy.length) {
 }
 
 check('the rate limit did not get in the way',
-  statuses[429] ? [`${statuses[429]} orders got 429, start the stack with ORDER_RATE_LIMIT=1000`] : []);
+  statuses[429] ? [`${statuses[429]} orders got 429, start the stack with docker-compose.chaos.yml`] : []);
 
 check('orders were accepted both before and after the kill',
   accepted.some((o) => o.at < killedAt) && survivedBy.length ? [] : ['the kill did not happen under load']);

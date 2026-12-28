@@ -35,12 +35,14 @@ services:
   matching-engine-service:
     logging: *logging
     build: ./apps/matching-engine-service
-    env_file: ./apps/matching-engine-service/.env.example
+    # your own values go to .env next to the example, they replace the example
+    env_file: &engine-env
+      - ./apps/matching-engine-service/.env.example
+      - path: ./apps/matching-engine-service/.env
+        required: false
     environment:
       DATABASE_HOST: exchange-db
       REDIS_HOST: redis
-      ORDER_RATE_LIMIT: ${ORDER_RATE_LIMIT:-10}
-      MAX_OPEN_ORDERS: ${MAX_OPEN_ORDERS:-100}
     # the website talks to this one, it must come back after a crash
     restart: on-failure
     depends_on:
@@ -53,12 +55,10 @@ services:
   matching-engine-2:
     logging: *logging
     build: ./apps/matching-engine-service
-    env_file: ./apps/matching-engine-service/.env.example
+    env_file: *engine-env
     environment:
       DATABASE_HOST: exchange-db
       REDIS_HOST: redis
-      ORDER_RATE_LIMIT: ${ORDER_RATE_LIMIT:-10}
-      MAX_OPEN_ORDERS: ${MAX_OPEN_ORDERS:-100}
       INSTANCE_ID: engine-2
       INSTANCE_URL: http://matching-engine-2:3001
     restart: on-failure
@@ -70,7 +70,10 @@ services:
   settlement-service:
     logging: *logging
     build: ./apps/settlement-service
-    env_file: ./apps/settlement-service/.env.example
+    env_file:
+      - ./apps/settlement-service/.env.example
+      - path: ./apps/settlement-service/.env
+        required: false
     restart: on-failure
     depends_on:
       - exchange-db
@@ -85,7 +88,10 @@ services:
       args:
         # the address of the engine as the browser sees it
         NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-ws://localhost:3001}
-    env_file: ./apps/frontend/.env.example
+    env_file:
+      - ./apps/frontend/.env.example
+      - path: ./apps/frontend/.env
+        required: false
     environment:
       MATCHING_ENGINE_URL: http://matching-engine-service:3001
     depends_on:

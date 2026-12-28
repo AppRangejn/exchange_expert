@@ -8,6 +8,7 @@ import { Order } from './entities/order.entity';
 import { BookFeedService } from './book-feed.service';
 import { TradePublisherService } from './trade-publisher.service';
 import { OrderRateLimitGuard } from './order-rate-limit.guard';
+import { ForwardSecretService } from './forward-secret.service';
 import { MonitoringController } from '../monitoring/monitoring.controller';
 import { RedisLockService } from '../locks/redis-lock.service';
 import { InstrumentOwnershipService } from '../locks/instrument-ownership.service';
@@ -26,6 +27,7 @@ import { TradeRecord } from './entities/trade.entity';
     BookFeedService,
     TradePublisherService,
     OrderRateLimitGuard,
+    ForwardSecretService,
   ],
   exports: [OrderBookService],
 })

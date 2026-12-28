@@ -21,6 +21,10 @@ import { TradeRecord } from './orders/entities/trade.entity';
       database: process.env.DATABASE_NAME,
       entities: [User, Order, InstrumentOwner, TradeRecord],
       synchronize: true, // fine for this project, a real one needs migrations
+      // An engine which hangs (not crashes) inside a transaction keeps its row
+      // lock, and the new owner would wait for it forever. After 5 s of silence
+      // Postgres closes such a transaction itself. Keep it below OWNER_TTL_MS
+      extra: { idle_in_transaction_session_timeout: 5000 },
     }),
     AuthModule,
     OrdersModule,

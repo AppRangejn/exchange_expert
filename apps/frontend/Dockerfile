@@ -1,7 +1,7 @@
 FROM node:20-alpine AS base
 WORKDIR /app
 COPY package*.json ./
-RUN npm install
+RUN npm ci
 COPY . .
 # Next.js writes NEXT_PUBLIC_ values into the browser code during the build,
 # a value given only at start has no effect

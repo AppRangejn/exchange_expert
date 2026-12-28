@@ -49,7 +49,7 @@ The secrets in these files are only for your own computer.
 ```bash
 docker compose up -d exchange-db redis
 cd apps/matching-engine-service && npm ci && npm test
-cd ../settlement-service && npm install && npm test
+cd ../settlement-service && npm ci && npm test
 ```
 
 Tests use Redis database 15, so they do not touch the queues of a running stack.

@@ -10,8 +10,9 @@ describe('a lost book update', () => {
   it('is repeated to the watchers of the instrument', async () => {
     const emit = jest.fn();
     const feed = { latest: jest.fn(async () => book(7)) };
+    const orders = { getDepth: jest.fn(async () => book(7)) };
     const gateway = new OrdersGateway(
-      {} as unknown as OrdersService,
+      orders as unknown as OrdersService,
       feed as unknown as BookFeedService,
       {} as unknown as Repository<TradeRecord>,
     );
@@ -24,6 +25,25 @@ describe('a lost book update', () => {
 
     expect(to.mock.calls).toEqual([['ABC']]);
     expect(emit).toHaveBeenCalledWith('head', 7);
+  });
+
+  // the owner may die after saving an order, before publishing the book. Asking
+  // for the depth makes a free instrument be taken over and published again
+  it('is rebuilt from the database for every watched instrument', async () => {
+    // no answer can come from another owner, that must not stop the round
+    const orders = { getDepth: jest.fn(async () => Promise.reject(new Error('not the owner'))) };
+    const gateway = new OrdersGateway(
+      orders as unknown as OrdersService,
+      { latest: jest.fn(async () => book(7)) } as unknown as BookFeedService,
+      {} as unknown as Repository<TradeRecord>,
+    );
+    const rooms = new Map([['ABC', 1], ['user:alice', 1]]);
+    const to = () => ({ emit: jest.fn() });
+    gateway.server = { to, sockets: { adapter: { rooms } } } as unknown as OrdersGateway['server'];
+
+    await gateway.resendSeqs();
+
+    expect(orders.getDepth.mock.calls).toEqual([['ABC']]);
   });
 
   it('is published again if Redis did not take it', async () => {

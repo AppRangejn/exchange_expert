@@ -81,6 +81,12 @@ export class OrdersGateway implements OnGatewayConnection, OnModuleInit, OnModul
     try {
       for (const room of this.server.sockets.adapter.rooms.keys()) {
         if (!INSTRUMENT_PATTERN.test(room)) continue;
+        // an owner which died after saving an order never published it, and on a
+        // quiet instrument no request would make anybody take over. Asking for
+        // the depth does: a free instrument is loaded from the db and published.
+        // With a living owner nothing changes. Not awaited: a busy instrument
+        // must not hold back the numbers of the others
+        void this.orders.getDepth(room).catch(() => undefined);
         const stored = await this.feed.latest(room).catch(() => null);
         // only to our own clients, every instance does this for itself
         if (stored) this.server.to(room).emit('head', stored.seq);

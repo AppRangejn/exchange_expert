@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { usePolling } from '@/hooks/use-polling';
 
 interface Book {
   instrument: string;
@@ -19,35 +20,22 @@ interface Status {
   } | null;
 }
 
-const REFRESH_MS = 3000;
-
 export default function StatusPage() {
   const [status, setStatus] = useState<Status | null>(null); // null = still loading
   const [error, setError] = useState(false);
 
-  useEffect(() => {
-    async function load() {
-      try {
-        const res = await fetch('/api/status');
-        if (!res.ok) throw new Error();
-        setStatus(await res.json());
-        setError(false);
-      } catch {
-        setError(true);
-      }
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch('/api/status');
+      if (!res.ok) throw new Error();
+      setStatus(await res.json());
+      setError(false);
+    } catch {
+      setError(true);
     }
-    load();
-    // a hidden tab does not ask, it catches up as soon as it is opened again
-    const refresh = () => {
-      if (!document.hidden) load();
-    };
-    const timer = setInterval(refresh, REFRESH_MS);
-    document.addEventListener('visibilitychange', refresh);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', refresh);
-    };
   }, []);
+
+  usePolling(load);
 
   if (!status) {
     return (

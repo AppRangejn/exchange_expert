@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { usePolling } from '@/hooks/use-polling';
 import { short } from '@/lib/numbers';
 
 interface Order {
@@ -20,7 +21,6 @@ const STATUS_NAMES: Record<Order['status'], string> = {
   filled: 'виконана',
   cancelled: 'скасована',
 };
-const REFRESH_MS = 3000;
 
 const isActive = (o: Order) => o.status === 'open' || o.status === 'partially_filled';
 
@@ -57,20 +57,8 @@ export default function MyOrdersPage() {
     }
   }, []);
 
-  useEffect(() => {
-    load();
-    // somebody else may fill an order at any moment. A hidden tab does not ask,
-    // it catches up as soon as it is opened again
-    const refresh = () => {
-      if (!document.hidden) load();
-    };
-    const timer = setInterval(refresh, REFRESH_MS);
-    document.addEventListener('visibilitychange', refresh);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', refresh);
-    };
-  }, [load]);
+  // somebody else may fill an order at any moment
+  usePolling(load);
 
   async function cancel(id: string) {
     setCancelError(null);

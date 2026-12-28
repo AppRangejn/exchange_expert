@@ -108,6 +108,8 @@ shows the status `stale` or `reconnecting`.
 - If the owner dies, nobody renews the key and it disappears. The next request
   for this instrument on the other engine takes the key, loads the open orders
   from the database and continues.
+- If somebody watches the book of this instrument, their engine also asks for it
+  every 5 seconds, so it takes over a free instrument without a new order.
 - **An instrument is not available for up to about 10 seconds** (about 8 seconds
   in the chaos test). In this time new orders get error 503.
 - When an engine is stopped in a normal way, it gives its keys back at once.
@@ -218,6 +220,34 @@ and a test which always passed (1).
 | 24 | The secret between the engines was public in `.env.example`, so any user could send it in a header and skip the rate limit | No default value: a random secret is made and shared through Redis | `forward-secret.spec.ts` |
 | 25 | `docker compose` read only `.env.example`, so a user's own `.env` had no effect | `.env` is read after the example | checked by hand |
 | 26 | Reconciliation said `ok` when money moved for a trade which the engine never made, or with another price | Every settled trade must also be in the table of the engine, with the same numbers and people | `settlement.spec.ts` |
+
+### How to reproduce
+
+For the other problems, the test in the Proof column repeats the situation. The
+problems below have no such test. "Starter code" is the first commit.
+
+- **1** (the test which always passed): remove `!sameOwner` in `matcher.ts`. The
+  old test still passes, the new one fails.
+- **5** (starter code): place a sell order for `ABC`, then call
+  `DELETE /orders/<id>?instrument=XYZ`. The order becomes `cancelled`, but
+  `GET /orders/book?instrument=ABC` still shows it.
+- **11** (starter code): call `POST http://localhost:3002/trades/settle` with no
+  token. The answer is about the body (400), not 401: anyone can call it.
+- **13** (starter code, after the fix of 14): send an order from the `/orders`
+  page. `/api/orders` answers 400, with the 401 of the engine inside.
+- **14** (starter code): run `docker compose build frontend`. It stops on the
+  lint error `react/no-unescaped-entities`.
+- **18**: remove `setupFiles` for Jest in `package.json` of settlement and run
+  the tests while the stack is running. Both read the same queues.
+- **20**: run `docker compose pause matching-engine-service` and send an order
+  from the website. After 10 seconds it asks to check "My orders". Before the
+  fix there was no time limit, and a broken connection said "unavailable".
+- **21** (starter code, after the fix of 14): build the website with another
+  `NEXT_PUBLIC_WS_URL`. The browser code still has `ws://localhost:3001`.
+- **25**: put `JWT_ACCESS_SECRET=my-secret` into
+  `apps/matching-engine-service/.env`, start the stack and run
+  `docker compose exec matching-engine-service printenv JWT_ACCESS_SECRET`.
+  Before the fix it printed `change-me-access`.
 
 ## Chaos test
 

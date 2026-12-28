@@ -4,54 +4,11 @@ import { useEffect, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { INSTRUMENT_HINT, INSTRUMENT_PATTERN, TICKERS } from '@/lib/instruments';
 import { short } from '@/lib/numbers';
-
-interface Level {
-  price: string;
-  quantity: string;
-}
-
-interface BookState {
-  seq: number;
-  bids: Level[];
-  asks: Level[];
-}
-
-// only the price levels which changed, quantity 0 = the level is gone
-interface BookDelta {
-  prevSeq: number;
-  seq: number;
-  bids: Level[];
-  asks: Level[];
-}
-
-interface Trade {
-  id: string;
-  price: string;
-  quantity: string;
-  executedAt: string;
-}
+import { applyChanges } from '@/lib/orderbook/apply-changes';
+import { mergeTrades } from '@/lib/orderbook/merge-trades';
+import type { BookDelta, BookState, Level, Trade } from '@/lib/orderbook/types';
 
 const DEFAULT_INSTRUMENT = TICKERS[0];
-const SHOWN_TRADES = 20;
-
-// the history and live trades may overlap, so merge by id, newest first
-function mergeTrades(old: Trade[] | null, incoming: Trade[]): Trade[] {
-  const byId = new Map([...(old ?? []), ...incoming].map((t) => [t.id, t]));
-  return [...byId.values()]
-    .sort((a, b) => b.executedAt.localeCompare(a.executedAt))
-    .slice(0, SHOWN_TRADES);
-}
-
-// bids go from the highest price down, asks from the lowest up
-function applyChanges(levels: Level[], changes: Level[], side: 'buy' | 'sell'): Level[] {
-  const byPrice = new Map(levels.map((l) => [l.price, l]));
-  for (const change of changes) {
-    if (Number(change.quantity) === 0) byPrice.delete(change.price);
-    else byPrice.set(change.price, change);
-  }
-  const direction = side === 'buy' ? -1 : 1;
-  return [...byPrice.values()].sort((a, b) => direction * (Number(a.price) - Number(b.price)));
-}
 
 export default function OrderBookPage() {
   const [instrument, setInstrument] = useState(DEFAULT_INSTRUMENT);

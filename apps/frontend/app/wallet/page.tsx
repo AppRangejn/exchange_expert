@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
+import { short } from '@/lib/numbers';
 
 interface Balance {
   asset: string;
@@ -12,9 +13,6 @@ interface Balance {
 const CASH = '$CASH';
 // signals can get lost (server lost Redis), so also look from time to time
 const RELOAD_MS = 30_000;
-
-// "-100.0000000000" -> "-100"
-const short = (value: string) => (value.includes('.') ? value.replace(/\.?0+$/, '') : value);
 
 export default function WalletPage() {
   const [balances, setBalances] = useState<Balance[] | null>(null); // null = still loading

@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { TICKERS } from '@/lib/instruments';
+import { INSTRUMENT_HINT, INSTRUMENT_PATTERN, TICKERS } from '@/lib/instruments';
+import { short } from '@/lib/numbers';
 
 interface Level {
   price: string;
@@ -31,8 +32,6 @@ interface Trade {
 }
 
 const DEFAULT_INSTRUMENT = TICKERS[0];
-// the same rule as in the engine
-const INSTRUMENT_PATTERN = /^[A-Z0-9]{1,12}$/;
 const SHOWN_TRADES = 20;
 
 // the history and live trades may overlap, so merge by id, newest first
@@ -69,7 +68,7 @@ export default function OrderBookPage() {
     e.preventDefault();
     const name = typed.trim().toUpperCase();
     if (!INSTRUMENT_PATTERN.test(name)) {
-      setInputError('Лише латинські літери й цифри, до 12 символів');
+      setInputError(INSTRUMENT_HINT);
       return;
     }
     pick(name);
@@ -187,7 +186,7 @@ function LiveBook({ instrument }: { instrument: string }) {
               {rows.map((l) => (
                 <tr key={l.price}>
                   <td className={`num ${side}`}>{l.price}</td>
-                  <td className="num">{Number(l.quantity)}</td>
+                  <td className="num">{short(l.quantity)}</td>
                 </tr>
               ))}
             </tbody>
@@ -229,7 +228,7 @@ function LiveBook({ instrument }: { instrument: string }) {
                 <tr key={t.id}>
                   <td>{new Date(t.executedAt).toLocaleTimeString('uk-UA')}</td>
                   <td className="num">{t.price}</td>
-                  <td className="num">{Number(t.quantity)}</td>
+                  <td className="num">{short(t.quantity)}</td>
                 </tr>
               ))}
             </tbody>

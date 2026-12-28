@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { short } from '@/lib/numbers';
 
 interface Order {
   id: string;
@@ -112,8 +113,8 @@ export default function MyOrdersPage() {
                     {o.price}
                   </td>
                   <td className="num" data-label="Виконано">
-                    {Number((Number(o.quantity) - Number(o.remainingQuantity)).toFixed(8))} з{' '}
-                    {Number(o.quantity)}
+                    {short((Number(o.quantity) - Number(o.remainingQuantity)).toFixed(8))} з{' '}
+                    {short(o.quantity)}
                   </td>
                   <td>{STATUS_NAMES[o.status]}</td>
                   <td>

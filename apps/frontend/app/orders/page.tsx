@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { checkOrder } from '@/lib/check-order';
 import { TICKERS } from '@/lib/instruments';
 
 // people here often type a comma: "230,5" means 230.5
@@ -20,6 +21,11 @@ export default function OrdersPage() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (sending) return;
+    const problem = checkOrder(instrument, toNumber(price), toNumber(quantity));
+    if (problem) {
+      setResult({ ok: false, text: problem });
+      return;
+    }
     setSending(true);
     setResult(null);
     try {

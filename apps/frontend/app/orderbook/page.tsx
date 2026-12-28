@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import { LevelsTable } from '@/components/orderbook/levels-table';
+import { TradesTable } from '@/components/orderbook/trades-table';
 import { useLiveBook } from '@/hooks/orderbook/use-live-book';
 import { INSTRUMENT_HINT, INSTRUMENT_PATTERN, TICKERS } from '@/lib/instruments';
-import { short } from '@/lib/numbers';
-import type { Level } from '@/lib/orderbook/types';
 
 const DEFAULT_INSTRUMENT = TICKERS[0];
 
@@ -52,34 +52,6 @@ export default function OrderBookPage() {
 function LiveBook({ instrument }: { instrument: string }) {
   const { book, trades, status, error } = useLiveBook(instrument);
 
-  function levels(title: string, rows: Level[], side: 'buy' | 'sell') {
-    return (
-      <div className="card">
-        <h3 className={side}>{title}</h3>
-        {rows.length === 0 ? (
-          <p className="muted">Порожньо</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th className="num">Ціна</th>
-                <th className="num">Кількість</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((l) => (
-                <tr key={l.price}>
-                  <td className={`num ${side}`}>{l.price}</td>
-                  <td className="num">{short(l.quantity)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-    );
-  }
-
   return (
     <>
       <p className="muted">Статус з&apos;єднання: {status}</p>
@@ -88,37 +60,11 @@ function LiveBook({ instrument }: { instrument: string }) {
         <p className="muted">Завантаження книги…</p>
       ) : (
         <div className="columns">
-          {levels('Bids (купують)', book.bids, 'buy')}
-          {levels('Asks (продають)', book.asks, 'sell')}
+          <LevelsTable title="Bids (купують)" rows={book.bids} side="buy" />
+          <LevelsTable title="Asks (продають)" rows={book.asks} side="sell" />
         </div>
       )}
-      <div className="card">
-        <h3>Останні угоди</h3>
-        {trades === null ? (
-          <p className="muted">Завантаження угод…</p>
-        ) : trades.length === 0 ? (
-          <p className="muted">Угод ще не було</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Час</th>
-                <th className="num">Ціна</th>
-                <th className="num">Кількість</th>
-              </tr>
-            </thead>
-            <tbody>
-              {trades.map((t) => (
-                <tr key={t.id}>
-                  <td>{new Date(t.executedAt).toLocaleTimeString('uk-UA')}</td>
-                  <td className="num">{t.price}</td>
-                  <td className="num">{short(t.quantity)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <TradesTable trades={trades} />
     </>
   );
 }

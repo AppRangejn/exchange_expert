@@ -1,12 +1,12 @@
 import { BadRequestException } from '@nestjs/common';
-import { TradesController } from '../src/trades/trades.controller';
-import { TradesService } from '../src/trades/trades.service';
+import { ReconciliationController } from '../src/reconciliation/reconciliation.controller';
+import { ReconciliationService } from '../src/reconciliation/reconciliation.service';
 
 describe('dates of the reconciliation', () => {
-  const reconcile = jest.fn(async () => ({ ok: true }));
-  const controller = new TradesController({ reconcile } as unknown as TradesService);
+  const check = jest.fn(async () => ({ ok: true }));
+  const controller = new ReconciliationController({ check } as unknown as ReconciliationService);
 
-  beforeEach(() => reconcile.mockClear());
+  beforeEach(() => check.mockClear());
 
   // a real date for JavaScript, but Postgres cannot store it and fails
   const TOO_OLD = '-100000-01-01T00:00:00.000Z';
@@ -18,11 +18,11 @@ describe('dates of the reconciliation', () => {
     ['to is too old', undefined, TOO_OLD],
   ])('answers 400 and does not ask the database: %s', (_, from, to) => {
     expect(() => controller.reconcile(from, to)).toThrow(BadRequestException);
-    expect(reconcile).not.toHaveBeenCalled();
+    expect(check).not.toHaveBeenCalled();
   });
 
   it('passes a normal period on', async () => {
     await controller.reconcile('2026-01-01', '2026-02-01');
-    expect(reconcile).toHaveBeenCalledWith(new Date('2026-01-01'), new Date('2026-02-01'));
+    expect(check).toHaveBeenCalledWith(new Date('2026-01-01'), new Date('2026-02-01'));
   });
 });

@@ -5,6 +5,7 @@ import { SettleTradeDto } from '../src/trades/dto/settle-trade.dto';
 import { LedgerEntry } from '../src/trades/entities/ledger-entry.entity';
 import { SettledTrade } from '../src/trades/entities/settled-trade.entity';
 import { Wallet } from '../src/trades/entities/wallet.entity';
+import { ReconciliationService } from '../src/reconciliation/reconciliation.service';
 import {
   DEAD_STREAM,
   TRADE_INSTRUMENTS,
@@ -30,6 +31,7 @@ describe('settlement', () => {
   let admin: DataSource;
   let dataSource: DataSource;
   let service: TradesService;
+  let reconciliation: ReconciliationService;
 
   beforeAll(async () => {
     admin = await new DataSource(connection).initialize();
@@ -48,6 +50,7 @@ describe('settlement', () => {
          price numeric(18,2), quantity numeric(18,8), "executedAt" timestamptz not null)`,
     );
     service = new TradesService(dataSource);
+    reconciliation = new ReconciliationService(dataSource);
   });
   afterAll(async () => {
     await dataSource.destroy();
@@ -121,7 +124,7 @@ describe('settlement', () => {
     );
 
   it('notices money moved for a trade which the engine never made', async () => {
-    const check = () => service.reconcile(new Date(0), new Date(Date.now() + 60_000));
+    const check = () => reconciliation.check(new Date(0), new Date(Date.now() + 60_000));
     await fillEngineTable();
     expect(await check()).toMatchObject({ ok: true, unmatchedTrades: 0 });
 
@@ -139,7 +142,7 @@ describe('settlement', () => {
   });
 
   it('notices a trade of the engine which was never settled', async () => {
-    const check = () => service.reconcile(new Date(0), new Date(Date.now() + 60_000));
+    const check = () => reconciliation.check(new Date(0), new Date(Date.now() + 60_000));
     await fillEngineTable();
     const engineTrade = (ageMs: number) =>
       dataSource.query('insert into trades (id, "executedAt") values ($1, $2)', [
@@ -158,7 +161,7 @@ describe('settlement', () => {
   });
 
   it('reconciles, and notices a wallet changed by hand', async () => {
-    const all = () => service.reconcile(new Date(0), new Date(Date.now() + 60_000));
+    const all = () => reconciliation.check(new Date(0), new Date(Date.now() + 60_000));
     await fillEngineTable();
     const before = await all();
 

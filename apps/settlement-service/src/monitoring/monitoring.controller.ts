@@ -1,7 +1,7 @@
 import { Controller, Get, Header, Logger, OnModuleInit } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Reconciliation, ReconciliationService } from '../reconciliation/reconciliation.service';
 import { TradeConsumerService } from '../trades/trade-consumer.service';
-import { Reconciliation, TradesService } from '../trades/trades.service';
 import { renderMetrics } from './metrics';
 
 const COUNTERS = [
@@ -25,11 +25,10 @@ interface Check {
 export class MonitoringController implements OnModuleInit {
   private readonly logger = new Logger(MonitoringController.name);
   private last?: Check;
-  private checking: Promise<Check> | null = null;
 
   constructor(
     private readonly consumer: TradeConsumerService,
-    private readonly trades: TradesService,
+    private readonly reconciliation: ReconciliationService,
   ) {}
 
   onModuleInit() {
@@ -73,16 +72,14 @@ export class MonitoringController implements OnModuleInit {
     return Promise.resolve(this.last);
   }
 
-  // one check at a time, whoever asks while it runs gets the same one
-  private check(): Promise<Check> {
-    this.checking ??= this.trades
-      .reconcile(new Date(0), new Date())
-      .then((result) => (this.last = { result, checkedAt: new Date() }))
-      .catch((err: Error) => {
-        this.logger.warn(`Cannot check the money: ${err.message}`);
-        throw err;
-      })
-      .finally(() => (this.checking = null));
-    return this.checking;
+  // the service runs one check at a time, parallel calls share its result
+  private async check(): Promise<Check> {
+    try {
+      const result = await this.reconciliation.check();
+      return (this.last = { result, checkedAt: new Date() });
+    } catch (err) {
+      this.logger.warn(`Cannot check the money: ${(err as Error).message}`);
+      throw err;
+    }
   }
 }

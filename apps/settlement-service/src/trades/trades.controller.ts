@@ -8,6 +8,9 @@ import {
 import { ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Reconciliation, TradesService } from './trades.service';
 
+// JavaScript knows much older dates than Postgres, which fails on them (500)
+const OLDEST_DATE = new Date('0001-01-01');
+
 // trades arrive only through the queue: an open HTTP "settle" endpoint would
 // let anybody move money
 @ApiTags('trades')
@@ -30,8 +33,9 @@ export class TradesController {
   reconcile(@Query('from') from?: string, @Query('to') to?: string) {
     const start = new Date(from ?? 0);
     const end = new Date(to ?? Date.now());
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-      throw new BadRequestException('from and to must be dates');
+    // "not >=" and not "<": a wrong date is NaN, and every comparison with it is false
+    if (!(start >= OLDEST_DATE) || !(end >= OLDEST_DATE)) {
+      throw new BadRequestException('from and to must be dates, year 1 or later');
     }
     // by the text of the request: an empty "to" is the same question each time
     return this.oneAtATime(`${from ?? ''}|${to ?? ''}`, () => this.trades.reconcile(start, end));

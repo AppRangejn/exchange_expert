@@ -146,7 +146,10 @@ export class OrdersService {
     );
     // watchers get the difference from the last book they were sent
     this.publishBook(instrument);
-    this.lastTimes.set(instrument, Math.max(0, ...open.map((o) => o.createdAt.getTime())));
+    // not Math.max(...times): every order would be a separate argument, and
+    // JavaScript fails with about 110 000 of them
+    const newest = open.reduce((latest, o) => Math.max(latest, o.createdAt.getTime()), 0);
+    this.lastTimes.set(instrument, newest);
   }
 
   private publishBook(instrument: string): void {

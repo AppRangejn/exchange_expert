@@ -92,4 +92,18 @@ describe('book of a new owner', () => {
     const afterLongLife = old.book.depth('AAPL').seq + 5_000_000;
     expect(next.book.depth('AAPL').seq).toBeGreaterThan(afterLongLife);
   });
+
+  it('loads a very large book and puts a new order after all of it', async () => {
+    const large = Array.from({ length: 200_000 }, (_, i) => waiting(`order-${i}`, '100.00', i));
+    // the clock of the old owner was ahead, and its order is not the last one
+    const newest = new Date(Date.UTC(2100, 0, 1));
+    large[1000].createdAt = newest;
+    const { service, book } = newOwner(large, 5);
+
+    await service.submitOrder({ instrument: 'AAPL', side: 'buy', price: 1, quantity: 1 }, 'bob');
+
+    const { bids, asks } = book.snapshot('AAPL');
+    expect(asks).toHaveLength(200_000);
+    expect(bids[0].createdAt.getTime()).toBe(newest.getTime() + 1);
+  });
 });

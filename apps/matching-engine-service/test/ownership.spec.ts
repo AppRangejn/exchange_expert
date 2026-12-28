@@ -28,9 +28,16 @@ function createCluster() {
     findOneOrFail: async () => ({ ...row }),
     save: async (next: typeof row) => Object.assign(row, next),
   };
+  let answerLost = false;
   const dataSource = {
-    transaction: (work: (manager: unknown) => unknown) => work({ getRepository: () => repo }),
+    transaction: async (work: (manager: unknown) => unknown) => {
+      const result = await work({ getRepository: () => repo });
+      if (answerLost) throw new Error('Connection terminated unexpectedly');
+      return result;
+    },
   };
+  // the db saves everything, but the connection breaks before it can say so
+  const loseAnswers = (lose: boolean) => (answerLost = lose);
 
   const server = () =>
     new InstrumentOwnershipService(
@@ -40,7 +47,7 @@ function createCluster() {
   // what happens when a key expires while its owner is frozen
   const expireKey = () => (holder = null);
 
-  return { server, expireKey };
+  return { server, expireKey, loseAnswers };
 }
 
 const loadNothing = async () => undefined;
@@ -63,6 +70,21 @@ describe('instrument ownership', () => {
 
     await expect(oldOwner.write('ABC', work)).rejects.toBeInstanceOf(ServiceUnavailableException);
     expect(work).not.toHaveBeenCalled();
+  });
+
+  it('says that the result is unknown if the db did not confirm the write', async () => {
+    const { server, loseAnswers } = createCluster();
+    const owner = server();
+    await owner.claim('ABC', loadNothing);
+
+    loseAnswers(true);
+    const saved = jest.fn();
+    await expect(owner.write('ABC', saved)).rejects.toBeInstanceOf(GatewayTimeoutException);
+    expect(saved).toHaveBeenCalled();
+
+    // the instrument is free again: the next owner reads the real state
+    loseAnswers(false);
+    await expect(server().claim('ABC', loadNothing)).resolves.toBeUndefined();
   });
 
   it('gives the key back if the book cannot be loaded', async () => {

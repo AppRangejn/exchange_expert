@@ -1,4 +1,11 @@
-import { Injectable, Logger, OnModuleDestroy, ServiceUnavailableException } from '@nestjs/common';
+import {
+  GatewayTimeoutException,
+  HttpException,
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { DataSource, Repository } from 'typeorm';
 import { InstrumentOwner } from '../orders/entities/instrument-owner.entity';
@@ -108,7 +115,12 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
       mine.stop();
       this.owned.delete(instrument);
       await this.lock.release(this.key(instrument), this.id).catch(() => undefined);
-      throw err;
+      if (err instanceof HttpException) throw err; // our own refusal, nothing was saved
+
+      // the db could save everything and lose the connection before the answer:
+      // "error" would make the user send the same order twice
+      this.logger.error(`Write for ${instrument} is not confirmed: ${(err as Error).message}`);
+      throw new GatewayTimeoutException('Сервер не відповів, перевірте свої заявки');
     }
   }
 

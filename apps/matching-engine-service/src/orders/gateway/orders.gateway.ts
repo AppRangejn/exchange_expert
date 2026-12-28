@@ -14,6 +14,7 @@ import { BookDepth } from '../order-book.types';
 import { INSTRUMENT_PATTERN } from '../dto/submit-order.dto';
 import { TradeRecord } from '../entities/trade.entity';
 import { OrdersService } from '../orders.service';
+import { WEBSOCKET_OPTIONS } from '../../websocket-options';
 
 const RECENT_TRADES = 20;
 const RESEND_MS = 5000;
@@ -31,7 +32,7 @@ interface SubscribeCount {
  * Live order book over websocket. A client subscribes to one instrument, gets
  * the whole book once and then only the price levels which changed.
  */
-@WebSocketGateway({ cors: { origin: '*' } })
+@WebSocketGateway(WEBSOCKET_OPTIONS)
 export class OrdersGateway implements OnGatewayConnection, OnModuleInit, OnModuleDestroy {
   @WebSocketServer()
   server: Server;

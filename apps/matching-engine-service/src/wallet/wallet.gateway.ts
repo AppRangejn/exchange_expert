@@ -3,11 +3,12 @@ import { SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/web
 import { Server, Socket } from 'socket.io';
 import { BookFeedService } from '../orders/book-feed.service';
 import { WalletTicketService } from './wallet-ticket.service';
+import { WEBSOCKET_OPTIONS } from '../websocket-options';
 
 // cannot clash with an instrument room: ":" is not allowed in instrument names
 const room = (userId: string) => `user:${userId}`;
 
-@WebSocketGateway({ cors: { origin: '*' } })
+@WebSocketGateway(WEBSOCKET_OPTIONS)
 export class WalletGateway implements OnModuleInit {
   @WebSocketServer()
   server: Server;

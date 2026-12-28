@@ -116,8 +116,9 @@ number in the same transaction. The old owner can't save anything.
 
 **Lost or double orders.** An accepted order is already in the database, so it
 can't be lost. After 503 the order was not saved, you can send it again. After
-504 nobody knows: the owner got the request but didn't answer. The website then
-asks the user to look at "My orders" first.
+504 nobody knows: the owner got the request but didn't answer, or the database
+didn't confirm the save. The website then asks the user to look at "My orders"
+first.
 
 ## Exactly-once settlement
 
@@ -219,6 +220,9 @@ I found these later, while testing my changes.
 | 28 | A hung engine kept a row locked, and the new owner waited with no limit | Postgres closes a transaction which is silent for 5 seconds | see below |
 | 29 | A book with more than about 110,000 orders couldn't be loaded by a new owner | The newest time is searched one by one, not with `Math.max(...all)` | `restore-book.spec.ts` |
 | 30 | Reconciliation with a very old date gave 500 | It gives 400 | `reconciliation-dates.spec.ts` |
+| 31 | If the database saved an order but the connection broke before its answer, the user got 500 and could send the order again | 504 "check your orders", the real error goes to the log | `ownership.spec.ts` |
+| 32 | The order form checked nothing, for a wrong price the user saw a list of technical errors from the engine | The form checks the fields before sending, the engine still checks them again | see below |
+| 33 | A very small quantity was shown as `1e-8` | It is shown as `0.00000001` | see below |
 
 ### How to reproduce
 
@@ -251,6 +255,10 @@ Where the table names a test, the test repeats the problem. The rest is here.
   many orders at once and `docker compose pause` the owner in the middle. If it
   was inside a transaction, the other engine waits until you unpause it (I
   stopped after about 2 minutes). With the fix it took 13 seconds.
+- **32**: type `abc` as the price on `/orders`. Before the fix there were four
+  errors in English, now it is one clear message.
+- **33**: buy `0.00000001` of something and look at the last trades on
+  `/orderbook`.
 
 ## Chaos test
 

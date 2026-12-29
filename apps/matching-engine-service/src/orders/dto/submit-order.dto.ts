@@ -1,28 +1,14 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsIn, IsNumber, Matches, Max, Min, ValidateBy, ValidationOptions } from 'class-validator';
+import { IsIn, IsNumber, Matches, Max, Min } from 'class-validator';
 import { OrderSide } from '../../database/entities/order.entity';
 import { INSTRUMENT_PATTERN } from '../../order-book/instrument';
+import { MaxDecimals } from './max-decimals';
 
 // settlement-service accepts up to 10 digits
 const MAX_PRICE = 1_000_000_000;
 // quantities are matched as JavaScript numbers, which hold about 16 digits:
 // 10 000 000 with 8 decimals is the most that stays exact
 const MAX_QUANTITY = 10_000_000;
-
-// more decimals than the db column would be rounded silently, so refuse them.
-// (maxDecimalPlaces of @IsNumber crashes on numbers like 1e-8)
-function MaxDecimals(places: number, options?: ValidationOptions) {
-  return ValidateBy(
-    {
-      name: 'maxDecimals',
-      validator: {
-        validate: (value) => typeof value === 'number' && Number(value.toFixed(places)) === value,
-        defaultMessage: (args) => `${args?.property} allows at most ${places} decimal places`,
-      },
-    },
-    options,
-  );
-}
 
 export class SubmitOrderDto {
   @ApiProperty({ example: 'ABC', pattern: INSTRUMENT_PATTERN.source })

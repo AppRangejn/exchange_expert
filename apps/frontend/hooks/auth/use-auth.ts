@@ -30,8 +30,15 @@ export function useAuth() {
   const register = (email: string, password: string) => send('register', email, password);
 
   async function logout() {
-    await fetch('/api/auth', { method: 'DELETE' });
-    setMessage({ ok: true, text: 'Ви вийшли' });
+    setMessage(null);
+    try {
+      const res = await fetch('/api/auth', { method: 'DELETE' });
+      if (!res.ok) throw new Error();
+      setMessage({ ok: true, text: 'Ви вийшли' });
+    } catch {
+      // the cookies are still here, so the user must know
+      setMessage({ ok: false, text: 'Не вдалося вийти, спробуйте ще' });
+    }
   }
 
   return { message, loading, login, register, logout };

@@ -1,6 +1,9 @@
 import { ExecutionContext } from '@nestjs/common';
 import { randomUUID } from 'crypto';
+import { mkdtempSync, writeFileSync } from 'fs';
 import Redis from 'ioredis';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { TRADE_INSTRUMENTS, WALLET_CHANNEL, tradeStream } from '../src/trades/queue-names';
 import { TradeConsumerService } from '../src/trades/trade-consumer.service';
 import { TradesService } from '../src/trades/trades.service';
@@ -12,19 +15,30 @@ const request = (secret?: string) =>
   }) as unknown as ExecutionContext;
 
 describe('wallet access', () => {
-  const guard = new InternalSecretGuard();
-  afterEach(() => delete process.env.WALLET_SECRET);
+  const right = 'a'.repeat(64);
+  // as if the secret was in the file which Docker gives
+  const guardWith = (secret: string) => {
+    const file = join(mkdtempSync(join(tmpdir(), 'wallet-')), 'wallet-secret');
+    writeFileSync(file, secret);
+    process.env.WALLET_SECRET_FILE = file;
+    return new InternalSecretGuard();
+  };
+  afterEach(() => delete process.env.WALLET_SECRET_FILE);
 
   it('lets in only who knows the secret', () => {
-    process.env.WALLET_SECRET = 'right';
+    const guard = guardWith(`${right}\n`);
 
-    expect(guard.canActivate(request('right'))).toBe(true);
-    expect(() => guard.canActivate(request('wrong'))).toThrow();
+    expect(guard.canActivate(request(right))).toBe(true);
+    expect(() => guard.canActivate(request('b'.repeat(64)))).toThrow();
+    expect(() => guard.canActivate(request('change-me-wallet'))).toThrow();
+    expect(() => guard.canActivate(request(''))).toThrow();
     expect(() => guard.canActivate(request())).toThrow();
   });
 
-  it('lets in nobody if no secret is set', () => {
-    expect(() => guard.canActivate(request(''))).toThrow();
+  it('does not start with no secret or with a weak one', () => {
+    expect(() => new InternalSecretGuard()).toThrow('WALLET_SECRET_FILE is not set');
+    expect(() => guardWith('')).toThrow('at least 32 characters');
+    expect(() => guardWith('change-me-wallet')).toThrow('at least 32 characters');
   });
 });
 

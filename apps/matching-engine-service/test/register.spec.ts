@@ -1,11 +1,6 @@
 import { ArgumentMetadata, ConflictException, ValidationPipe } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
-import { Repository } from 'typeorm';
-import { AuthService } from '../src/auth/auth.service';
 import { LoginDto } from '../src/auth/dto/login.dto';
 import { RegisterDto } from '../src/auth/dto/register.dto';
-import { SessionsService } from '../src/auth/sessions.service';
-import { User } from '../src/database/entities/user.entity';
 import { authDatabase } from './setup/auth-database';
 
 // the same settings as in main.ts
@@ -15,11 +10,6 @@ const check = (metatype: ArgumentMetadata['metatype'], body: object) =>
 
 describe('registration', () => {
   const account = { email: 'alice@example.com', password: 'password123' };
-
-  beforeEach(() => {
-    process.env.JWT_ACCESS_SECRET = 'test-access';
-    process.env.JWT_REFRESH_SECRET = 'test-refresh';
-  });
 
   it('gives 409, not 500, when two register the same email at once', async () => {
     const { auth, close } = await authDatabase();
@@ -45,12 +35,5 @@ describe('registration', () => {
     await expect(check(RegisterDto, { email, password: 'a'.repeat(73) })).rejects.toThrow();
     await expect(check(RegisterDto, { email, password: 'ї'.repeat(37) })).rejects.toThrow();
     await expect(check(RegisterDto, { email, password: 'a'.repeat(72) })).resolves.toBeDefined();
-  });
-
-  it('does not start without a token secret', () => {
-    delete process.env.JWT_REFRESH_SECRET;
-    expect(
-      () => new AuthService({} as Repository<User>, new JwtService(), {} as SessionsService),
-    ).toThrow('JWT_REFRESH_SECRET is not set');
   });
 });

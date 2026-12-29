@@ -10,6 +10,7 @@ between the two wallets.
 | Settlement (NestJS): wallets, ledger, reconciliation | `apps/settlement-service` |
 | Website (Next.js) | `apps/frontend` |
 | nginx: the entrance to the website and to both engines | `apps/gateway` |
+| Script which makes the keys on the first start | `apps/keys` |
 | PostgreSQL and Redis | `docker-compose.yml` |
 
 ## How to run
@@ -41,7 +42,12 @@ Every service has a `.env.example`, and Docker uses it as it is. To change
 something, create a `.env` in the same folder, its values win. You need Docker
 Compose 2.24 or newer for this.
 
-- `WALLET_SECRET` must be the same in the engine and in settlement.
+- Keys are not settings. The `keys` job in `docker-compose.yml` makes random ones on
+  the first start and keeps them in Docker volumes: two key pairs for the tokens and
+  the secret between the engine and settlement. `docker compose down -v` deletes
+  them together with the database. New token keys log everybody out.
+- To start a service without Docker, run `node apps/keys/make-keys.mjs keys keys` and
+  set `TOKEN_KEYS_DIR` and `WALLET_SECRET_FILE` (the file `wallet-secret`).
 - `FORWARD_SECRET` (the engines use it to talk to each other) can stay empty,
   then a random one is made and shared through Redis.
 - `LOGIN_ATTEMPTS`, `LOGIN_ATTEMPTS_PER_ACCOUNT`, `LOGIN_ATTEMPTS_PER_ADDRESS` and
@@ -49,7 +55,7 @@ Compose 2.24 or newer for this.
 - To open the website from another computer, set `NEXT_PUBLIC_WS_URL` before the
   build, for example `ws://192.168.1.10:3001`.
 
-The secrets in the example files are only for a local run.
+The database password in the example files is only for a local run.
 
 ### Login attempts
 
@@ -215,6 +221,8 @@ owner, the queue gets only finished trades.
 ## Security and monitoring
 
 - Access token lives 15 minutes, refresh token 7 days and works once.
+- Tokens are signed with a private key (ES256) and checked with the public one. A
+  service with a missing, broken or weak key doesn't start.
 - Every login has its own row in `sessions`, so devices don't log each other out.
   Every request checks that the session still exists, so after a logout its access
   token stops at once. If a used refresh token comes again after more than 10
@@ -290,6 +298,7 @@ These were found later, while testing the changes.
 | 40 | Login answered in 4 ms for an unknown email and in 62 ms for a registered one, so the time showed who has an account | The password is compared in both cases | `login-time.spec.ts` |
 | 41 | A login on a phone ended the session on a computer: a user had only one place for a refresh token | Table `sessions`, one row for every login | `sessions.spec.ts` |
 | 42 | After a logout the access token worked for up to 15 minutes, also for new orders | Every request checks the session | `sessions.spec.ts` |
+| 43 | The services started with the secrets from `.env.example`. Whoever read them could change the time inside a token, or read any wallet on the port of settlement if they knew the user ID | Random keys, made on the first start | `token-keys.spec.ts`, `wallets.spec.ts` |
 
 ### How to reproduce
 
@@ -314,10 +323,10 @@ Where the table names a test, the test repeats the problem. The rest is here.
 - **22**: run `docker compose pause matching-engine-service` and send an order from
   the website. After 8 seconds it asks to check "My orders". Before the fix there
   was no time limit.
-- **26**: put `JWT_ACCESS_SECRET=my-secret` into
+- **26**: put `ORDER_RATE_LIMIT=5` into
   `apps/matching-engine-service/.env`, start the stack and run
-  `docker compose exec matching-engine-service printenv JWT_ACCESS_SECRET`. Before
-  the fix it printed `change-me-access`.
+  `docker compose exec matching-engine-service printenv ORDER_RATE_LIMIT`. Before
+  the fix it printed `10`.
 - **32**: type `abc` as the price on `/orders`. Before the fix there were four
   errors in English, now it is one clear message.
 - **33**: buy `0.00000001` of something and look at the last trades on

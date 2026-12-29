@@ -30,6 +30,18 @@ services:
       # only for this computer: whoever reaches the queue can create money
       - '127.0.0.1:6379:6379'
 
+  # Makes random keys on the first start and exits, see make-keys.mjs. They live
+  # in volumes, not in the repository. "down -v" deletes them with the database
+  keys:
+    logging: *logging
+    image: node:20-alpine
+    command: node /app/make-keys.mjs /keys/tokens /keys/wallet
+    network_mode: none
+    volumes:
+      - ./apps/keys:/app:ro
+      - token-keys:/keys/tokens
+      - wallet-secret:/keys/wallet
+
   matching-engine-service:
     logging: *logging
     build: ./apps/matching-engine-service
@@ -41,10 +53,16 @@ services:
     environment:
       DATABASE_HOST: exchange-db
       REDIS_HOST: redis
+      TOKEN_KEYS_DIR: /keys/tokens
+      WALLET_SECRET_FILE: /keys/wallet/wallet-secret
+    volumes: &engine-keys
+      - token-keys:/keys/tokens:ro
+      - wallet-secret:/keys/wallet:ro
     restart: on-failure
-    depends_on:
-      - exchange-db
-      - redis
+    depends_on: &needs-keys
+      exchange-db: { condition: service_started }
+      redis: { condition: service_started }
+      keys: { condition: service_completed_successfully }
     ports:
       # direct access for the chaos test, everybody else comes through the gateway
       - '127.0.0.1:3010:3001'
@@ -57,11 +75,13 @@ services:
     environment:
       DATABASE_HOST: exchange-db
       REDIS_HOST: redis
+      TOKEN_KEYS_DIR: /keys/tokens
+      WALLET_SECRET_FILE: /keys/wallet/wallet-secret
       INSTANCE_ID: engine-2
       INSTANCE_URL: http://matching-engine-2:3001
+    volumes: *engine-keys
     restart: on-failure
-    depends_on:
-      - matching-engine-service
+    depends_on: *needs-keys
     ports:
       - '127.0.0.1:3011:3001'
 
@@ -87,10 +107,13 @@ services:
       - ./apps/settlement-service/.env.example
       - path: ./apps/settlement-service/.env
         required: false
+    environment:
+      WALLET_SECRET_FILE: /keys/wallet/wallet-secret
+    volumes:
+      # not the token keys: this service has no need for them
+      - wallet-secret:/keys/wallet:ro
     restart: on-failure
-    depends_on:
-      - exchange-db
-      - redis
+    depends_on: *needs-keys
     ports:
       - '3002:3002'
 
@@ -113,3 +136,5 @@ services:
 volumes:
   exchange-db-data:
   redis-data:
+  token-keys:
+  wallet-secret:

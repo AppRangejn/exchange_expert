@@ -5,6 +5,7 @@ import { createHash, randomUUID } from 'crypto';
 import { AddressInfo } from 'net';
 import { JwtAuthGuard } from '../src/auth/guards/jwt-auth.guard';
 import { SessionsService } from '../src/auth/sessions.service';
+import { TOKEN_ALGORITHM, TokenKeysService } from '../src/auth/token-keys.service';
 import { JwtStrategy } from '../src/auth/strategies/jwt.strategy';
 import { Session } from '../src/database/entities/session.entity';
 import { User } from '../src/database/entities/user.entity';
@@ -30,7 +31,11 @@ describe('sessions', () => {
     const module = await Test.createTestingModule({
       imports: [PassportModule],
       controllers: [MeController],
-      providers: [JwtStrategy, { provide: SessionsService, useValue: database.sessions }],
+      providers: [
+        JwtStrategy,
+        { provide: SessionsService, useValue: database.sessions },
+        { provide: TokenKeysService, useValue: database.keys },
+      ],
     }).compile();
     app = module.createNestApplication({ logger: false });
     await app.listen(0);
@@ -98,23 +103,27 @@ describe('sessions', () => {
   });
 
   it('refuses a token with no session or with the session of somebody else', async () => {
-    const { auth, jwt } = database;
+    const { auth, jwt, keys } = database;
     await auth.register(account);
     const alice = await userId();
     const bob = await auth.register({ ...account, email: `${randomUUID()}@example.com` });
     const { sid } = jwt.decode(bob.accessToken) as { sid: string };
-    const sign = (payload: object) => jwt.sign(payload, { secret: 'test-access', expiresIn: '15m' });
+    const { privateKey } = keys.access;
+    const sign = (payload: object) => jwt.sign(payload, { privateKey, algorithm: TOKEN_ALGORITHM });
 
     expect(await ask(sign({ sub: alice, email: account.email }))).toBe(401);
     expect(await ask(sign({ sub: alice, email: account.email, sid }))).toBe(401);
   });
 
   it('continues a login which was made before there were sessions', async () => {
-    const { auth, jwt } = database;
+    const { auth, jwt, keys } = database;
     await auth.register(account);
     const sub = await userId();
     // its refresh token has no session id, the migration saved the hash
-    const old = jwt.sign({ sub, email: account.email }, { secret: 'test-refresh', expiresIn: '7d' });
+    const old = jwt.sign(
+      { sub, email: account.email },
+      { privateKey: keys.refresh.privateKey, algorithm: TOKEN_ALGORITHM },
+    );
     const refreshTokenHash = createHash('sha256').update(old).digest('hex');
     await rows().update({ userId: sub }, { refreshTokenHash });
 

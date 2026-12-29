@@ -6,6 +6,7 @@ import { AuthLimitService } from './auth-limit.service';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { SessionsService } from './sessions.service';
+import { TokenKeysService } from './token-keys.service';
 import { Session } from '../database/entities/session.entity';
 import { User } from '../database/entities/user.entity';
 import { JwtStrategy } from './strategies/jwt.strategy';
@@ -17,7 +18,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     JwtModule.register({}),
   ],
   controllers: [AuthController],
-  providers: [AuthService, AuthLimitService, SessionsService, JwtStrategy],
+  providers: [AuthService, AuthLimitService, SessionsService, TokenKeysService, JwtStrategy],
   exports: [JwtStrategy, PassportModule],
 })
 export class AuthModule {}

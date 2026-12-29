@@ -1,4 +1,5 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { secretFromFile } from '../config/secret-file';
 
 export interface Balance {
   asset: string; // "$CASH" is money
@@ -8,11 +9,13 @@ export interface Balance {
 // the money is kept by settlement-service, here we only ask for it
 @Injectable()
 export class WalletService {
+  private readonly secret = secretFromFile('WALLET_SECRET_FILE');
+
   async balances(userId: string): Promise<Balance[]> {
     const url = process.env.SETTLEMENT_URL ?? 'http://localhost:3002';
     try {
       const res = await fetch(`${url}/wallets/${userId}`, {
-        headers: { 'x-wallet-secret': process.env.WALLET_SECRET ?? '' },
+        headers: { 'x-wallet-secret': this.secret },
         signal: AbortSignal.timeout(3000),
       });
       // every failure is 503: a 401 here would look like an expired login

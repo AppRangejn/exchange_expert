@@ -4,9 +4,11 @@ import { WalletTicketService } from '../src/wallet/wallet-ticket.service';
 import { WalletController } from '../src/wallet/wallet.controller';
 import { WalletGateway } from '../src/wallet/wallet.gateway';
 import { WalletService } from '../src/wallet/wallet.service';
+import { useTestKeys } from './setup/test-keys';
 
 // needs a real Redis
 describe('wallet', () => {
+  useTestKeys();
   const tickets = new WalletTicketService();
   const gateway = new WalletGateway(tickets, {} as unknown as BookFeedService);
   const controller = new WalletController(new WalletService(), tickets);

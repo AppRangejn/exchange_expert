@@ -1,8 +1,8 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
-import { accessSecret } from '../jwt-secrets';
 import { SessionsService } from '../sessions.service';
+import { TOKEN_ALGORITHM, TokenKeysService } from '../token-keys.service';
 
 export interface JwtPayload {
   sub: string;
@@ -12,11 +12,15 @@ export interface JwtPayload {
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(private readonly sessions: SessionsService) {
+  constructor(
+    private readonly sessions: SessionsService,
+    keys: TokenKeysService,
+  ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: accessSecret(),
+      secretOrKey: keys.access.publicKey,
+      algorithms: [TOKEN_ALGORITHM],
     });
   }
 

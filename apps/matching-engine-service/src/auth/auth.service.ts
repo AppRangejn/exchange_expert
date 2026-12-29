@@ -12,8 +12,8 @@ import { User } from '../database/entities/user.entity';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { JwtPayload } from './strategies/jwt.strategy';
-import { accessSecret, refreshSecret } from './jwt-secrets';
 import { SESSION_SECONDS, SessionsService } from './sessions.service';
+import { TOKEN_ALGORITHM, TokenKeysService } from './token-keys.service';
 
 interface TokenPair {
   accessToken: string;
@@ -36,9 +36,8 @@ export class AuthService {
     @InjectRepository(User) private readonly users: Repository<User>,
     private readonly jwt: JwtService,
     private readonly sessions: SessionsService,
-  ) {
-    refreshSecret(); // fail at startup, not at the first login
-  }
+    private readonly keys: TokenKeysService,
+  ) {}
 
   async register(dto: RegisterDto): Promise<TokenPair> {
     const user = this.users.create({
@@ -108,7 +107,10 @@ export class AuthService {
 
   private verifyRefresh(token: string): JwtPayload {
     try {
-      return this.jwt.verify<JwtPayload>(token, { secret: refreshSecret() });
+      return this.jwt.verify<JwtPayload>(token, {
+        publicKey: this.keys.refresh.publicKey,
+        algorithms: [TOKEN_ALGORITHM],
+      });
     } catch {
       throw this.invalidRefresh();
     }
@@ -121,12 +123,14 @@ export class AuthService {
   private signTokens(user: User, sessionId: string): TokenPair {
     const payload: JwtPayload = { sub: user.id, email: user.email, sid: sessionId };
     const accessToken = this.jwt.sign(payload, {
-      secret: accessSecret(),
+      privateKey: this.keys.access.privateKey,
+      algorithm: TOKEN_ALGORITHM,
       expiresIn: '15m',
     });
     // jwtid: two tokens made in the same second must still differ
     const refreshToken = this.jwt.sign(payload, {
-      secret: refreshSecret(),
+      privateKey: this.keys.refresh.privateKey,
+      algorithm: TOKEN_ALGORITHM,
       expiresIn: SESSION_SECONDS,
       jwtid: randomUUID(),
     });

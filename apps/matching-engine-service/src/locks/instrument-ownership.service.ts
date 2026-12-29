@@ -13,7 +13,7 @@ import { Order } from '../database/entities/order.entity';
 import { TradeRecord } from '../database/entities/trade.entity';
 import { NotOwnerException } from './not-owner.exception';
 import { RedisLockService } from './redis-lock.service';
-import { positiveInt } from '../env';
+import { positiveInt } from '../config/env';
 
 export type Takeover = (epoch: number) => Promise<void>;
 

@@ -13,7 +13,7 @@ import { BookFeedService } from '../live-book/book-feed.service';
 import { PublicTrade } from '../order-book/order-book.types';
 import { currentTraceId } from '../logging/trace';
 import { count } from '../monitoring/metrics';
-import { positiveInt } from '../env';
+import { positiveInt } from '../config/env';
 
 // Postgres takes at most 65 535 values in one statement, and one large order
 // can make more trades than that allows

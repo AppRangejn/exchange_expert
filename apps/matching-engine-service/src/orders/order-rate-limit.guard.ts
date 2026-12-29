@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { isFromOtherEngine } from '../forwarding/owner-forwarder';
 import { createRedis } from '../redis/create-redis';
-import { positiveInt } from '../env';
+import { positiveInt } from '../config/env';
 
 // add 1 and set the lifetime of a new counter as one step
 const COUNT_SCRIPT = `

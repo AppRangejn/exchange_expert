@@ -3,7 +3,7 @@ import { SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/web
 import { Server, Socket } from 'socket.io';
 import { BookFeedService } from '../live-book/book-feed.service';
 import { WalletTicketService } from './wallet-ticket.service';
-import { WEBSOCKET_OPTIONS } from '../websocket-options';
+import { WEBSOCKET_OPTIONS } from '../config/websocket-options';
 
 // cannot clash with an instrument room: ":" is not allowed in instrument names
 const room = (userId: string) => `user:${userId}`;

@@ -14,7 +14,7 @@ import { BookDepth } from '../order-book/order-book.types';
 import { INSTRUMENT_PATTERN } from '../orders/dto/submit-order.dto';
 import { TradeRecord } from '../database/entities/trade.entity';
 import { OrdersService } from '../orders/orders.service';
-import { WEBSOCKET_OPTIONS } from '../websocket-options';
+import { WEBSOCKET_OPTIONS } from '../config/websocket-options';
 
 const RECENT_TRADES = 20;
 const RESEND_MS = 5000;

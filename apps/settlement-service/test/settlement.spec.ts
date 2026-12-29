@@ -10,6 +10,7 @@ import { DEAD_STREAM, TRADE_INSTRUMENTS, tradeStream } from '../src/trades/queue
 import { TradeConsumerService } from '../src/trades/trade-consumer.service';
 import { TradesService } from '../src/trades/trades.service';
 import { WalletsController } from '../src/wallets/wallets.controller';
+import { InitialTables1798540000000 } from '../src/database/migrations/1798540000000-initial-tables';
 
 // needs real Postgres and Redis: docker compose up -d exchange-db redis
 // everything happens in a temporary db schema, your data is not touched
@@ -37,7 +38,8 @@ describe('settlement', () => {
       schema,
       extra: { options: `-c search_path=${schema},public` },
       entities: [Wallet, LedgerEntry, SettledTrade],
-      synchronize: true,
+      migrations: [InitialTables1798540000000],
+      migrationsRun: true,
     }).initialize();
     // the table of the engine, only the columns which reconciliation reads
     await dataSource.query(

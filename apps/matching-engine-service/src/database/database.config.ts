@@ -1,12 +1,13 @@
-import { TypeOrmModuleOptions } from '@nestjs/typeorm';
+import { DataSourceOptions } from 'typeorm';
 import { InstrumentOwner } from './entities/instrument-owner.entity';
 import { Order } from './entities/order.entity';
 import { TradeRecord } from './entities/trade.entity';
 import { User } from './entities/user.entity';
+import { InitialTables1798540000000 } from './migrations/1798540000000-initial-tables';
 
 // a function, not a constant: it must run after ConfigModule has read .env,
 // a constant would be filled already when this file is imported
-export function databaseOptions(): TypeOrmModuleOptions {
+export function databaseOptions(): DataSourceOptions {
   return {
     type: 'postgres',
     host: process.env.DATABASE_HOST,
@@ -15,7 +16,13 @@ export function databaseOptions(): TypeOrmModuleOptions {
     password: process.env.DATABASE_PASSWORD,
     database: process.env.DATABASE_NAME,
     entities: [User, Order, InstrumentOwner, TradeRecord],
-    synchronize: true, // fine for this project, a real one needs migrations
+    // Tables are changed only by migrations, run at startup (run-migrations.ts).
+    // Not by "synchronize": it changes them to fit the code, and may delete data
+    migrations: [InitialTables1798540000000],
+    // the engine and settlement share the database, each has its own list
+    migrationsTableName: 'engine_migrations',
+    // the migration does it: here two instances would do it at the same time
+    installExtensions: false,
     // An engine which hangs (not crashes) inside a transaction keeps its row
     // lock, and the new owner would wait for it forever. After 5 s of silence
     // Postgres closes such a transaction itself. Keep it below OWNER_TTL_MS

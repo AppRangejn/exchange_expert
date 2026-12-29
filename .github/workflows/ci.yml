@@ -11,6 +11,17 @@ jobs:
   matching-engine:
     runs-on: ubuntu-latest
     services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: exchange
+          POSTGRES_PASSWORD: exchange
+          POSTGRES_DB: exchange
+        ports: ['5433:5432'] # the port the tests expect, same as docker-compose
+        options: >-
+          --health-cmd "pg_isready -U exchange"
+          --health-interval 5s
+          --health-retries 10
       redis:
         image: redis:7-alpine
         ports: ['6379:6379']

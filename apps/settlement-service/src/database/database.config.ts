@@ -1,11 +1,12 @@
-import { TypeOrmModuleOptions } from '@nestjs/typeorm';
+import { DataSourceOptions } from 'typeorm';
 import { LedgerEntry } from './entities/ledger-entry.entity';
 import { SettledTrade } from './entities/settled-trade.entity';
 import { Wallet } from './entities/wallet.entity';
+import { InitialTables1798540000000 } from './migrations/1798540000000-initial-tables';
 
 // a function, not a constant: it must run after ConfigModule has read .env,
 // a constant would be filled already when this file is imported
-export function databaseOptions(): TypeOrmModuleOptions {
+export function databaseOptions(): DataSourceOptions {
   return {
     type: 'postgres',
     host: process.env.LEDGER_DATABASE_HOST,
@@ -14,6 +15,12 @@ export function databaseOptions(): TypeOrmModuleOptions {
     password: process.env.LEDGER_DATABASE_PASSWORD,
     database: process.env.LEDGER_DATABASE_NAME,
     entities: [Wallet, LedgerEntry, SettledTrade],
-    synchronize: true, // fine for this project, a real one needs migrations
+    // Tables are changed only by migrations, run at startup (run-migrations.ts).
+    // Not by "synchronize": it changes them to fit the code, and may delete data
+    migrations: [InitialTables1798540000000],
+    // the engine and settlement share the database, each has its own list
+    migrationsTableName: 'settlement_migrations',
+    // the migration does it: here two instances would do it at the same time
+    installExtensions: false,
   };
 }

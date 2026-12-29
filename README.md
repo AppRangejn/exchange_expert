@@ -49,6 +49,16 @@ Compose 2.24 or newer for this.
 
 The secrets in the example files are only for a local run.
 
+### Database tables
+
+The tables are changed only by migrations, in `src/database/migrations` of each
+service. They run when the service starts, each one once. If several instances
+start together, one does the work and the others wait.
+
+To change a table, change its entity class, add a migration with a newer number
+and put it into the list in `database.config.ts`. `migrations.spec.ts` fails if
+the class and the tables are different.
+
 ### Tests
 
 ```bash
@@ -235,6 +245,7 @@ These were found later, while testing the changes.
 | 33 | A very small quantity was shown as `1e-8` | It is shown as `0.00000001` | steps below |
 | 34 | While the database was down, the engine answered 500 and the user didn't know what to do | 503 "try again", the order was not saved | `database-down.spec.ts` |
 | 35 | The website knew only the first engine. When it died, the second one took the instruments, but the website stayed down | nginx passes requests to an engine which works | steps below |
+| 36 | TypeORM changed the tables itself (`synchronize`). A changed column type or an older version of the code deleted the data of the column | Migrations | `migrations.spec.ts` |
 
 ### How to reproduce
 
@@ -338,7 +349,6 @@ reconciliation answered `ok`.
   of allowed instruments would fix it.
 - No idempotency key for orders. If you send an order again after 504, there may be
   two.
-- Tables are created by TypeORM `synchronize`. A real project needs migrations.
 - Prices and quantities are JavaScript numbers with limits. A decimal library
   would be safer.
 - Only one settlement instance, and old messages are never removed from the queue.

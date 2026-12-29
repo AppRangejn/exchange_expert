@@ -3,6 +3,7 @@ import { io, Socket } from 'socket.io-client';
 import { applyChanges } from '@/lib/orderbook/apply-changes';
 import { mergeTrades } from '@/lib/orderbook/merge-trades';
 import type { BookDelta, BookState, Trade } from '@/lib/orderbook/types';
+import { WS_URL } from '@/lib/ws-url';
 
 export type ConnectionStatus = 'connecting' | 'live' | 'stale' | 'reconnecting';
 
@@ -15,8 +16,7 @@ export function useLiveBook(instrument: string) {
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
 
   useEffect(() => {
-    const wsUrl = process.env.NEXT_PUBLIC_WS_URL ?? 'ws://localhost:3001';
-    const socket: Socket = io(wsUrl, { transports: ['websocket'] });
+    const socket: Socket = io(WS_URL, { transports: ['websocket'] });
 
     // the book as it is on the screen, null while waiting for a full one
     let current: BookState | null = null;

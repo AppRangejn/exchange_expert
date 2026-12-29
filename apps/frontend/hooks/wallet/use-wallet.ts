@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import type { Balance } from '@/lib/wallet/types';
+import { WS_URL } from '@/lib/ws-url';
 
 // signals can get lost (server lost Redis), so also look from time to time
 const RELOAD_MS = 30_000;
@@ -43,8 +44,7 @@ export function useWallet() {
       }
     }
 
-    const wsUrl = process.env.NEXT_PUBLIC_WS_URL ?? 'ws://localhost:3001';
-    const socket: Socket = io(wsUrl, { transports: ['websocket'] });
+    const socket: Socket = io(WS_URL, { transports: ['websocket'] });
     let watching = false;
 
     async function watch() {

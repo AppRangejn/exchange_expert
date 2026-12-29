@@ -25,7 +25,7 @@ const RESEND_MS = 5000;
  * the whole book once and then only the price levels which changed.
  */
 @WebSocketGateway(WEBSOCKET_OPTIONS)
-export class OrdersGateway implements OnGatewayConnection, OnModuleInit, OnModuleDestroy {
+export class LiveBookGateway implements OnGatewayConnection, OnModuleInit, OnModuleDestroy {
   @WebSocketServer()
   server: Server;
 

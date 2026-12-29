@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { BookFeedService } from '../src/live-book/book-feed.service';
 import { TradeRecord } from '../src/database/entities/trade.entity';
-import { OrdersGateway } from '../src/live-book/orders.gateway';
+import { LiveBookGateway } from '../src/live-book/live-book.gateway';
 import { OrdersService } from '../src/orders/orders.service';
 import { WalletTicketService } from '../src/wallet/wallet-ticket.service';
 import { WalletGateway } from '../src/wallet/wallet.gateway';
@@ -10,7 +10,7 @@ import { WalletGateway } from '../src/wallet/wallet.gateway';
 // both gateways share one server, and the one which starts first decides its
 // settings, so each of them is checked alone
 describe.each([
-  ['order book', OrdersGateway],
+  ['order book', LiveBookGateway],
   ['wallet', WalletGateway],
 ])('websocket of the %s', (_, gateway) => {
   it('lets a page notice a hung server within 10 seconds', async () => {

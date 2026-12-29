@@ -3,11 +3,11 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { TradeRecord } from '../database/entities/trade.entity';
 import { OrdersModule } from '../orders/orders.module';
 import { BookFeedModule } from './book-feed.module';
-import { OrdersGateway } from './orders.gateway';
+import { LiveBookGateway } from './live-book.gateway';
 
 // the websocket which shows the book and the trades in the browser
 @Module({
   imports: [TypeOrmModule.forFeature([TradeRecord]), OrdersModule, BookFeedModule],
-  providers: [OrdersGateway],
+  providers: [LiveBookGateway],
 })
 export class LiveBookModule {}

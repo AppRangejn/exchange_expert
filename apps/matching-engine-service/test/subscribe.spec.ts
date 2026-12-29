@@ -2,12 +2,12 @@ import { Socket } from 'socket.io';
 import { Repository } from 'typeorm';
 import { BookFeedService } from '../src/live-book/book-feed.service';
 import { TradeRecord } from '../src/database/entities/trade.entity';
-import { OrdersGateway } from '../src/live-book/orders.gateway';
+import { LiveBookGateway } from '../src/live-book/live-book.gateway';
 import { OrdersService } from '../src/orders/orders.service';
 
 function setup() {
   const find = jest.fn(async () => []);
-  const gateway = new OrdersGateway(
+  const gateway = new LiveBookGateway(
     { getDepth: async () => ({ seq: 0, bids: [], asks: [] }) } as unknown as OrdersService,
     {} as BookFeedService,
     { find } as unknown as Repository<TradeRecord>,

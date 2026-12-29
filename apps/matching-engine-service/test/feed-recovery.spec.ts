@@ -1,7 +1,7 @@
 import { Repository } from 'typeorm';
 import { BookFeedService } from '../src/live-book/book-feed.service';
 import { TradeRecord } from '../src/database/entities/trade.entity';
-import { OrdersGateway } from '../src/live-book/orders.gateway';
+import { LiveBookGateway } from '../src/live-book/live-book.gateway';
 import { OrdersService } from '../src/orders/orders.service';
 
 const book = (seq: number) => ({ seq, bids: [], asks: [] });
@@ -11,7 +11,7 @@ describe('a lost book update', () => {
     const emit = jest.fn();
     const feed = { latest: jest.fn(async () => book(7)) };
     const orders = { getDepth: jest.fn(async () => book(7)) };
-    const gateway = new OrdersGateway(
+    const gateway = new LiveBookGateway(
       orders as unknown as OrdersService,
       feed as unknown as BookFeedService,
       {} as unknown as Repository<TradeRecord>,
@@ -19,7 +19,7 @@ describe('a lost book update', () => {
     const to = jest.fn(() => ({ emit }));
     // rooms: an instrument, a socket's own room and a wallet room
     const rooms = new Map([['ABC', 1], ['x1y2z3socketid', 1], ['user:alice', 1]]);
-    gateway.server = { to, sockets: { adapter: { rooms } } } as unknown as OrdersGateway['server'];
+    gateway.server = { to, sockets: { adapter: { rooms } } } as unknown as LiveBookGateway['server'];
 
     await gateway.resendSeqs();
 
@@ -32,14 +32,14 @@ describe('a lost book update', () => {
   it('is rebuilt from the database for every watched instrument', async () => {
     // no answer can come from another owner, that must not stop the round
     const orders = { getDepth: jest.fn(async () => Promise.reject(new Error('not the owner'))) };
-    const gateway = new OrdersGateway(
+    const gateway = new LiveBookGateway(
       orders as unknown as OrdersService,
       { latest: jest.fn(async () => book(7)) } as unknown as BookFeedService,
       {} as unknown as Repository<TradeRecord>,
     );
     const rooms = new Map([['ABC', 1], ['user:alice', 1]]);
     const to = () => ({ emit: jest.fn() });
-    gateway.server = { to, sockets: { adapter: { rooms } } } as unknown as OrdersGateway['server'];
+    gateway.server = { to, sockets: { adapter: { rooms } } } as unknown as LiveBookGateway['server'];
 
     await gateway.resendSeqs();
 

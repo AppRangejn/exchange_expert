@@ -1,5 +1,5 @@
 import { matchOrder } from '../src/orders/matcher';
-import { Order } from '../src/orders/entities/order.entity';
+import { Order } from '../src/database/entities/order.entity';
 
 function makeOrder(overrides: Partial<Order>): Order {
   return {

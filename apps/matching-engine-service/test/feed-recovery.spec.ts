@@ -1,6 +1,6 @@
 import { Repository } from 'typeorm';
 import { BookFeedService } from '../src/orders/book-feed.service';
-import { TradeRecord } from '../src/orders/entities/trade.entity';
+import { TradeRecord } from '../src/database/entities/trade.entity';
 import { OrdersGateway } from '../src/orders/gateway/orders.gateway';
 import { OrdersService } from '../src/orders/orders.service';
 

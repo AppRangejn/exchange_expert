@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Order } from './entities/order.entity';
+import { Order } from '../database/entities/order.entity';
 import { BookDepth, BookSnapshot, DepthLevel } from './order-book.types';
 
 /**

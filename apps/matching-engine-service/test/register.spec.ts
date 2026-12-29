@@ -4,7 +4,7 @@ import { QueryFailedError, Repository } from 'typeorm';
 import { AuthService } from '../src/auth/auth.service';
 import { LoginDto } from '../src/auth/dto/login.dto';
 import { RegisterDto } from '../src/auth/dto/register.dto';
-import { User } from '../src/auth/entities/user.entity';
+import { User } from '../src/database/entities/user.entity';
 
 // the same settings as in main.ts
 const pipe = new ValidationPipe({ whitelist: true, transform: true });

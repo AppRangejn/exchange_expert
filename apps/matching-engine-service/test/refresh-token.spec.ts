@@ -1,7 +1,7 @@
 import { JwtService } from '@nestjs/jwt';
 import { Repository } from 'typeorm';
 import { AuthService } from '../src/auth/auth.service';
-import { User } from '../src/auth/entities/user.entity';
+import { User } from '../src/database/entities/user.entity';
 
 // one user kept in memory, enough for the token rules
 function fakeUsers() {

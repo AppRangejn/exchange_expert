@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import Redis from 'ioredis';
 import { DataSource, In, IsNull } from 'typeorm';
-import { TradeRecord } from './entities/trade.entity';
+import { TradeRecord } from '../database/entities/trade.entity';
 import { logConnection } from '../logging/redis-log';
 
 // one stream per instrument keeps the order of its trades

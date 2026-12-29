@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsIn, IsNumber, Matches, Max, Min, ValidateBy, ValidationOptions } from 'class-validator';
-import { OrderSide } from '../entities/order.entity';
+import { OrderSide } from '../../database/entities/order.entity';
 
 // every instrument creates a lock and a db row, so random strings are refused
 export const INSTRUMENT_PATTERN = /^[A-Z0-9]{1,12}$/;

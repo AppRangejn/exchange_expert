@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import Redis from 'ioredis';
 import { DataSource } from 'typeorm';
-import { TradeRecord } from '../src/orders/entities/trade.entity';
+import { TradeRecord } from '../src/database/entities/trade.entity';
 import {
   TRADE_INSTRUMENTS,
   TradePublisherService,

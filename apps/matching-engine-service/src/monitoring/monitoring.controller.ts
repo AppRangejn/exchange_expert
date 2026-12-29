@@ -3,7 +3,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { InstrumentOwnershipService } from '../locks/instrument-ownership.service';
-import { TradeRecord } from '../orders/entities/trade.entity';
+import { TradeRecord } from '../database/entities/trade.entity';
 import { OrderBookService } from '../orders/order-book.service';
 import { renderMetrics } from './metrics';
 

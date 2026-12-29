@@ -1,7 +1,7 @@
 import { Repository } from 'typeorm';
 import { InstrumentOwnershipService } from '../src/locks/instrument-ownership.service';
 import { MonitoringController } from '../src/monitoring/monitoring.controller';
-import { TradeRecord } from '../src/orders/entities/trade.entity';
+import { TradeRecord } from '../src/database/entities/trade.entity';
 import { OrderBookService } from '../src/orders/order-book.service';
 
 describe('engine /status and /metrics', () => {

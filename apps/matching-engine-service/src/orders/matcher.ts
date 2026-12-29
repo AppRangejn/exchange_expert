@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { Order } from './entities/order.entity';
+import { Order } from '../database/entities/order.entity';
 import { BookSnapshot, MatchResult, Trade } from './order-book.types';
 
 /**

@@ -1,6 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
-import { Order } from '../src/orders/entities/order.entity';
+import { Order } from '../src/database/entities/order.entity';
 import { OrdersService } from '../src/orders/orders.service';
 import { OrderBookService } from '../src/orders/order-book.service';
 import { BookFeedService } from '../src/orders/book-feed.service';

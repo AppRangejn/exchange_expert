@@ -8,9 +8,9 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { DataSource, Repository } from 'typeorm';
-import { InstrumentOwner } from '../orders/entities/instrument-owner.entity';
-import { Order } from '../orders/entities/order.entity';
-import { TradeRecord } from '../orders/entities/trade.entity';
+import { InstrumentOwner } from '../database/entities/instrument-owner.entity';
+import { Order } from '../database/entities/order.entity';
+import { TradeRecord } from '../database/entities/trade.entity';
 import { NotOwnerException } from './not-owner.exception';
 import { RedisLockService } from './redis-lock.service';
 import { positiveInt } from '../env';

@@ -251,7 +251,7 @@ Where the table names a test, the test repeats the problem. The rest is here.
   `apps/matching-engine-service/.env`, start the stack and run
   `docker compose exec matching-engine-service printenv JWT_ACCESS_SECRET`. Before
   the fix it printed `change-me-access`.
-- **28**: remove `idle_in_transaction_session_timeout` in `app.module.ts`, send
+- **28**: remove `idle_in_transaction_session_timeout` in `database.config.ts`, send
   many orders at once and `docker compose pause` the owner in the middle. If it
   was inside a transaction, the other engine waits until you unpause it. With
   the fix it accepts orders after 13 seconds.

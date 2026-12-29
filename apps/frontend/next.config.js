@@ -1,3 +1,4 @@
 /** @type {import('next').NextConfig} */
-const nextConfig = {};
+// image optimization is not used, and its open address has known vulnerabilities
+const nextConfig = { images: { unoptimized: true } };
 module.exports = nextConfig;

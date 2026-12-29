@@ -334,8 +334,8 @@ reconciliation answered `ok`.
   login, CORS is open, login attempts are not limited, Redis has no password (its
   port is open only to the same computer), and up to 20 orders can pass on the
   border of two seconds.
-- The website is on Next.js 14, which no longer gets security fixes. The part
-  with the critical ones (image optimization) is not used, but Next.js should be
-  updated.
+- The website is on Next.js 14, which no longer gets security fixes. Image
+  optimization, the part with the critical ones, is switched off, but Next.js
+  should be updated.
 - No automatic test for the reconnect logic in the browser.
 - A broken network between the two engines was not tested.

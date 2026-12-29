@@ -65,11 +65,13 @@ the class and the tables are different.
 docker compose up -d exchange-db redis
 cd apps/matching-engine-service && npm ci && npm test
 cd ../settlement-service && npm ci && npm test
+cd ../frontend && npm ci && npm test
 ```
 
 The tests use Redis database 15, so they don't touch the queues of a running
-stack. GitHub Actions runs lint, type check, tests and build on every push and
-pull request.
+stack. The website tests need no Docker: `live-book.spec.tsx` opens the order book
+page in jsdom, breaks its WebSocket and checks what the user sees. GitHub Actions
+runs lint, type check, tests and build on every push and pull request.
 
 ## Data path
 
@@ -368,5 +370,4 @@ reconciliation answered `ok`.
 - The website is on Next.js 14, which no longer gets security fixes. Image
   optimization, the part with the critical ones, is switched off, but Next.js
   should be updated.
-- No automatic test for the reconnect logic in the browser.
 - A broken network between the two engines was not tested.

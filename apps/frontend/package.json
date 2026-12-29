@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "jest"
   },
   "dependencies": {
     "next": "^14.1.0",
@@ -15,10 +16,40 @@
     "socket.io-client": "^4.7.4"
   },
   "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/jest": "^29.5.14",
     "@types/node": "^20.11.0",
     "@types/react": "^18.2.0",
-    "typescript": "^5.3.3",
     "eslint": "^8.56.0",
-    "eslint-config-next": "^14.1.0"
+    "eslint-config-next": "^14.1.0",
+    "jest": "^29.7.0",
+    "jest-environment-jsdom": "^29.7.0",
+    "socket.io": "^4.8.4",
+    "ts-jest": "^29.4.16",
+    "typescript": "^5.3.3"
+  },
+  "jest": {
+    "testEnvironment": "jsdom",
+    "testRegex": "/test/.*\\.spec\\.tsx?$",
+    "moduleNameMapper": {
+      "^@/(.*)$": "<rootDir>/$1",
+      "^ws$": "<rootDir>/node_modules/ws/index.js",
+      "^socket.io-client$": "<rootDir>/node_modules/socket.io-client/dist/socket.io.js"
+    },
+    "transform": {
+      "^.+\\.tsx?$": [
+        "ts-jest",
+        {
+          "tsconfig": {
+            "jsx": "react-jsx",
+            "module": "commonjs",
+            "moduleResolution": "node",
+            "esModuleInterop": true,
+            "isolatedModules": true
+          }
+        }
+      ]
+    }
   }
 }

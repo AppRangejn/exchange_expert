@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { TickerButtons } from '@/components/ticker-buttons';
 import { checkOrder } from '@/lib/check-order';
 import { TICKERS } from '@/lib/instruments';
 
@@ -64,16 +65,7 @@ export default function OrdersPage() {
             />
           </label>
           <div className="row">
-            {TICKERS.map((t) => (
-              <button
-                key={t}
-                type="button"
-                aria-pressed={t === instrument}
-                onClick={() => setInstrument(t)}
-              >
-                {t}
-              </button>
-            ))}
+            <TickerButtons selected={instrument} onPick={setInstrument} />
           </div>
           <label>
             Напрям

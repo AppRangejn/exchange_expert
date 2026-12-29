@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { LevelsTable } from '@/components/orderbook/levels-table';
 import { TradesTable } from '@/components/orderbook/trades-table';
+import { TickerButtons } from '@/components/ticker-buttons';
 import { useLiveBook } from '@/hooks/orderbook/use-live-book';
 import { INSTRUMENT_HINT, INSTRUMENT_PATTERN, TICKERS } from '@/lib/instruments';
 
@@ -35,11 +36,7 @@ export default function OrderBookPage() {
       <form className="card row" onSubmit={show}>
         <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Інструмент" />
         <button type="submit">Показати</button>
-        {TICKERS.map((t) => (
-          <button key={t} type="button" aria-pressed={t === instrument} onClick={() => pick(t)}>
-            {t}
-          </button>
-        ))}
+        <TickerButtons selected={instrument} onPick={pick} />
       </form>
       {inputError && <p className="message error">{inputError}</p>}
       {/* a new key = a new component: nothing is left from the previous instrument */}

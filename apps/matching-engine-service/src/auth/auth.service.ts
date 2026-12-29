@@ -22,6 +22,13 @@ interface TokenPair {
 // Postgres code for "this value must be unique"
 const UNIQUE_VIOLATION = '23505';
 
+// how slow bcrypt is: every next number doubles the time
+const BCRYPT_ROUNDS = 10;
+
+// Compared when the email is unknown. bcrypt takes about 60 ms, and without it
+// a quick answer would show that nobody has registered this email
+const NOBODYS_HASH = bcrypt.hashSync(randomUUID(), BCRYPT_ROUNDS);
+
 // not bcrypt: it reads only the first 72 bytes, which are the same in every
 // token of one user, so an old token would pass. A token is long and random
 // enough for a fast hash
@@ -40,7 +47,7 @@ export class AuthService {
     const user = this.users.create({
       id: randomUUID(), // known before saving, the tokens need it
       email: dto.email,
-      passwordHash: await bcrypt.hash(dto.password, 10),
+      passwordHash: await bcrypt.hash(dto.password, BCRYPT_ROUNDS),
     });
     const tokens = this.signTokens(user);
     user.refreshTokenHash = hashToken(tokens.refreshToken);
@@ -61,11 +68,9 @@ export class AuthService {
 
   async login(dto: LoginDto): Promise<TokenPair> {
     const user = await this.users.findOne({ where: { email: dto.email } });
-    if (!user) {
-      throw new UnauthorizedException('Невірний email або пароль');
-    }
-    const valid = await bcrypt.compare(dto.password, user.passwordHash);
-    if (!valid) {
+    // always compared, so the time of the answer does not depend on the email
+    const valid = await bcrypt.compare(dto.password, user?.passwordHash ?? NOBODYS_HASH);
+    if (!user || !valid) {
       throw new UnauthorizedException('Невірний email або пароль');
     }
     return this.issueTokens(user);

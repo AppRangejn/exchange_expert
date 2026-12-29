@@ -281,6 +281,7 @@ These were found later, while testing the changes.
 | 37 | Trades of one order had the same time, so they came to the queue in a random order | Every trade has a number inside its instrument | `trade-order.spec.ts`, chaos test |
 | 38 | If the engine died after saving a trade but before announcing it, people who watched the book never saw the trade | The server finds missed trades by their numbers and sends them | `trade-tape.spec.ts` |
 | 39 | Passwords could be guessed without a limit, about 60 per second. Anybody could also create any number of accounts | Limits for wrong passwords and new accounts, shared by both engines | `auth-limit.spec.ts` |
+| 40 | Login answered in 4 ms for an unknown email and in 62 ms for a registered one, so the time showed who has an account | The password is compared in both cases | `login-time.spec.ts` |
 
 ### How to reproduce
 

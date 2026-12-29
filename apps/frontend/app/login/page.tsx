@@ -1,37 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useAuth } from '@/hooks/auth/use-auth';
 
 export default function LoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  async function send(mode: 'login' | 'register') {
-    setMessage(null);
-    setLoading(true);
-    try {
-      const res = await fetch('/api/auth', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode, email, password }),
-      });
-      if (!res.ok) throw new Error((await res.json()).error);
-      router.push('/orders');
-    } catch (err) {
-      setMessage({ ok: false, text: (err as Error).message });
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function logout() {
-    await fetch('/api/auth', { method: 'DELETE' });
-    setMessage({ ok: true, text: 'Ви вийшли' });
-  }
+  const { message, loading, login, register, logout } = useAuth();
 
   return (
     <main className="narrow">
@@ -41,7 +16,7 @@ export default function LoginPage() {
           className="stack"
           onSubmit={(e) => {
             e.preventDefault();
-            send('login');
+            login(email, password);
           }}
         >
           <label>
@@ -68,7 +43,7 @@ export default function LoginPage() {
               disabled={loading}
               onClick={(e) => {
                 // the same check of the fields as for "submit"
-                if (e.currentTarget.form?.reportValidity()) send('register');
+                if (e.currentTarget.form?.reportValidity()) register(email, password);
               }}
             >
               Зареєструватись

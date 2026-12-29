@@ -2,54 +2,19 @@
 
 import { useState } from 'react';
 import { TickerButtons } from '@/components/ticker-buttons';
-import { checkOrder } from '@/lib/check-order';
+import { useSubmitOrder } from '@/hooks/orders/use-submit-order';
 import { TICKERS } from '@/lib/instruments';
-
-// people here often type a comma: "230,5" means 230.5
-const toNumber = (text: string) => Number(text.replace(',', '.'));
 
 export default function OrdersPage() {
   const [instrument, setInstrument] = useState(TICKERS[0]);
   const [side, setSide] = useState<'buy' | 'sell'>('buy');
   const [price, setPrice] = useState('');
   const [quantity, setQuantity] = useState('');
-  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const { result, sending, submit } = useSubmitOrder();
 
-  // while an order is on its way the button is off: a double click must not
-  // place two orders
-  const [sending, setSending] = useState(false);
-
-  async function onSubmit(e: React.FormEvent) {
+  function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (sending) return;
-    const problem = checkOrder(instrument, toNumber(price), toNumber(quantity));
-    if (problem) {
-      setResult({ ok: false, text: problem });
-      return;
-    }
-    setSending(true);
-    setResult(null);
-    try {
-      const res = await fetch('/api/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          instrument,
-          side,
-          price: toNumber(price),
-          quantity: toNumber(quantity),
-        }),
-      });
-      const data = await res.json();
-      // show what the server says: not logged in, bad price...
-      if (!res.ok) throw new Error(data.error);
-      const trades = data;
-      setResult({ ok: true, text: `Заявку прийнято. Угод: ${trades.length}` });
-    } catch (err) {
-      setResult({ ok: false, text: (err as Error).message });
-    } finally {
-      setSending(false);
-    }
+    submit({ instrument, side, price, quantity });
   }
 
   return (

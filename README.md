@@ -53,7 +53,9 @@ Compose 2.24 or newer for this.
 - `LOGIN_ATTEMPTS`, `LOGIN_ATTEMPTS_PER_ACCOUNT`, `LOGIN_ATTEMPTS_PER_ADDRESS` and
   `REGISTRATIONS_PER_ADDRESS` are described in "Login attempts".
 - To open the website from another computer, set `NEXT_PUBLIC_WS_URL` before the
-  build, for example `ws://192.168.1.10:3001`.
+  build, for example `ws://192.168.1.10:3001`. The host must be the same as in the
+  address of the website. If they are on different domains, also set
+  `WEBSITE_ORIGINS` for the engine.
 
 The database password in the example files is only for a local run.
 
@@ -230,6 +232,11 @@ owner, the queue gets only finished trades.
 - Once an hour expired sessions are deleted, and only the 20 used last are kept for
   one user.
 - You can cancel only your own orders and see only your own wallet.
+- The website refuses changes sent by another site (header `Origin`), and nobody can
+  show it inside a frame. The browser runs only scripts with a one-time code
+  (`Content-Security-Policy`), and pages can send data only to the website and to
+  the live book.
+- Other sites cannot call the API or open the WebSocket from a browser.
 - Input is checked everywhere: price from 0.01 to 1,000,000,000, quantity up to
   10,000,000.
 - One user can send 10 orders and 10 cancels per second, and have 100 waiting
@@ -299,6 +306,8 @@ These were found later, while testing the changes.
 | 41 | A login on a phone ended the session on a computer: a user had only one place for a refresh token | Table `sessions`, one row for every login | `sessions.spec.ts` |
 | 42 | After a logout the access token worked for up to 15 minutes, also for new orders | Every request checks the session | `sessions.spec.ts` |
 | 43 | The services started with the secrets from `.env.example`. Whoever read them could change the time inside a token, or read any wallet on the port of settlement if they knew the user ID | Random keys, made on the first start | `token-keys.spec.ts`, `wallets.spec.ts` |
+| 44 | A hidden form on another site could log the user in to the account of somebody else, and the next orders went there | Changes are accepted only from our own pages | `middleware.spec.ts` |
+| 45 | Another site could show the exchange in a frame, call the API and open the WebSocket | Security headers, no CORS, a check of `Origin` | `middleware.spec.ts`, `websocket-origin.spec.ts` |
 
 ### How to reproduce
 
@@ -405,11 +414,13 @@ reconciliation answered `ok`.
 - Big books are slow: about 8 ms for an order with 1,000 orders in the book, about
   60 ms with 50,000. The whole book is copied and sorted every time.
 - Not ready for the open internet: `/status`, `/metrics` and reconciliation need no
-  login, CORS is open, Redis has no password (its port is open only to the same
+  login, Redis has no password (its port is open only to the same
   computer), and up to 20 orders can pass on the border of two seconds.
 - The website is on Next.js 14, which no longer gets security fixes. Image
   optimization, the part with the critical ones, is switched off, but Next.js
   should be updated.
+- There is no `Strict-Transport-Security` header: the local setup is plain http. Add
+  it together with https.
 - Somebody can keep a user from logging in with 30 wrong passwords an hour from
   several addresses. A second factor would fix it.
 - A broken network between the two engines was not tested.

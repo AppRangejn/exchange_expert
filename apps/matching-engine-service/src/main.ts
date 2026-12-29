@@ -5,6 +5,7 @@ import { AppModule } from './app.module';
 import { DatabaseDownFilter } from './database/database-down.filter';
 import { JsonLogger } from './logging/json-logger';
 import { setupSwagger } from './swagger';
+import { securityHeaders } from './config/security-headers';
 import { TRUSTED_PROXIES } from './config/trusted-proxies';
 import { traceRequests } from './logging/trace';
 
@@ -12,10 +13,10 @@ async function bootstrap() {
   const logger = new JsonLogger('matching-engine');
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger });
   app.set('trust proxy', TRUSTED_PROXIES);
+  app.use(securityHeaders());
   app.use(traceRequests);
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new DatabaseDownFilter(app.get(HttpAdapterHost).httpAdapter));
-  app.enableCors();
   setupSwagger(app);
   app.enableShutdownHooks(); // release instrument keys on stop
   const port = process.env.PORT ?? 3001;

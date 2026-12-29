@@ -4,7 +4,10 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { LedgerEntry } from './trades/entities/ledger-entry.entity';
 import { SettledTrade } from './trades/entities/settled-trade.entity';
 import { Wallet } from './trades/entities/wallet.entity';
+import { MonitoringModule } from './monitoring/monitoring.module';
+import { ReconciliationModule } from './reconciliation/reconciliation.module';
 import { TradesModule } from './trades/trades.module';
+import { WalletsModule } from './wallets/wallets.module';
 
 @Module({
   imports: [
@@ -19,7 +22,10 @@ import { TradesModule } from './trades/trades.module';
       entities: [Wallet, LedgerEntry, SettledTrade],
       synchronize: true, // fine for this project, a real one needs migrations
     }),
-    TradesModule,
+    TradesModule, // takes trades from the queue and moves the money
+    WalletsModule, // balances
+    ReconciliationModule, // checks that the money adds up
+    MonitoringModule, // status and metrics
   ],
 })
 export class AppModule {}

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { engineFetch } from '@/lib/api';
-import { withSession } from '@/lib/session';
+import { engineFetch } from '@/lib/server/engine-fetch';
+import { withSession } from '@/lib/server/with-session';
 
 // the id becomes part of the engine URL, so only a real UUID is let through
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

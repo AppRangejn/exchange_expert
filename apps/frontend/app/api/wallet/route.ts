@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { engineFetch } from '@/lib/api';
-import { withSession } from '@/lib/session';
+import { engineFetch } from '@/lib/server/engine-fetch';
+import { withSession } from '@/lib/server/with-session';
 
 export async function GET(req: NextRequest) {
   return withSession(req, 'Увійдіть, щоб побачити гаманець', async (authorization) => {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { EngineError, engineFetch } from '@/lib/api';
-import { clearSession, refreshTokenOf, setSession } from '@/lib/session';
+import { engineFetch } from '@/lib/server/engine-fetch';
+import { errorResponse } from '@/lib/server/error-response';
+import { clearSession, refreshTokenOf, setSession } from '@/lib/server/session-cookies';
 
 // log in or register; the tokens go into cookies, never to the page
 export async function POST(req: NextRequest) {
@@ -15,8 +16,7 @@ export async function POST(req: NextRequest) {
     setSession(res, tokens);
     return res;
   } catch (err) {
-    const status = err instanceof EngineError ? err.status : 500;
-    return NextResponse.json({ error: (err as Error).message }, { status });
+    return errorResponse(err);
   }
 }
 

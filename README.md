@@ -223,6 +223,7 @@ These were found later, while testing the changes.
 | 31 | If the database saved an order but the connection broke before its answer, the user got 500 and could send the order again | 504 "check your orders", the real error goes to the log | `ownership.spec.ts` |
 | 32 | The order form checked nothing, for a wrong price the user saw a list of technical errors from the engine | The form checks the fields before sending, the engine still checks them again | steps below |
 | 33 | A very small quantity was shown as `1e-8` | It is shown as `0.00000001` | steps below |
+| 34 | While the database was down, the engine answered 500 and the user didn't know what to do | 503 "try again", the order was not saved | `database-down.spec.ts` |
 
 ### How to reproduce
 

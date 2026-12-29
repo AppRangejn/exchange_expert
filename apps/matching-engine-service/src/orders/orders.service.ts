@@ -5,6 +5,7 @@ import { randomUUID } from 'crypto';
 import { Order } from '../database/entities/order.entity';
 import { OrderBookService } from '../order-book/order-book.service';
 import { SubmitOrderDto } from './dto/submit-order.dto';
+import { InstrumentQueue } from './instrument-queue';
 import { matchOrder, sortByPriceTimePriority } from '../order-book/matcher';
 import type { MatchResult } from '../order-book/order-book.types';
 import { InstrumentOwnershipService } from '../locks/instrument-ownership.service';
@@ -33,47 +34,13 @@ export class OrdersService {
     private readonly ownership: InstrumentOwnershipService,
   ) {}
 
-  // one queue per instrument, tasks run one by one
-  private readonly queues = new Map<string, Promise<unknown>>();
-
-  // requests take their place in an instrument queue one after another
-  private intake: Promise<unknown> = Promise.resolve();
+  private readonly queue = new InstrumentQueue();
 
   // newest order time per instrument, to keep arrival order strict
   private readonly lastTimes = new Map<string, number>();
 
-  private runExclusive<T>(instrument: string, task: () => Promise<T>): Promise<T> {
-    // last task in line (or nothing if queue is empty)
-    const last = this.queues.get(instrument) ?? Promise.resolve();
-
-    // our task starts after the last one
-    const result = last.then(task);
-
-    // next task waits for us, even if we fail
-    this.queues.set(instrument, result.catch(() => undefined));
-
-    return result;
-  }
-
-  // Puts the task into its instrument queue in the order the requests came.
-  // A cancel has to read the db to learn the instrument: later requests wait
-  // for that read (not for the work itself), so they cannot overtake it
-  private enqueue<T>(
-    findInstrument: () => Promise<string> | string,
-    task: (instrument: string) => Promise<T>,
-  ): Promise<T> {
-    const placed = this.intake.then(async () => {
-      const instrument = await findInstrument();
-      // wrapped, so the intake does not wait until the task is done
-      return { done: this.runExclusive(instrument, () => task(instrument)) };
-    });
-    // a failed lookup must not stop the others
-    this.intake = placed.catch(() => undefined);
-    return placed.then(({ done }) => done);
-  }
-
   submitOrder(dto: SubmitOrderDto, ownerId: string): Promise<PublicTrade[]> {
-    return this.enqueue(
+    return this.queue.enqueue(
       () => dto.instrument,
       async () => {
         await this.claim(dto.instrument);
@@ -92,7 +59,7 @@ export class OrdersService {
       }
       return order.instrument;
     };
-    return this.enqueue(findInstrument, async (instrument) => {
+    return this.queue.enqueue(findInstrument, async (instrument) => {
       await this.claim(instrument);
       return this.processCancel(instrument, orderId, ownerId);
     });
@@ -120,7 +87,7 @@ export class OrdersService {
     if (!(await this.orders.exists({ where: { instrument } }))) {
       return { seq: 0, bids: [], asks: [] };
     }
-    return this.runExclusive(instrument, async () => {
+    return this.queue.runExclusive(instrument, async () => {
       await this.claim(instrument);
       return this.orderBook.depth(instrument);
     });

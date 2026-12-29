@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { SettleTradeDto } from './dto/settle-trade.dto';
-import { CASH } from './entities/wallet.entity';
+import { CASH } from '../database/entities/wallet.entity';
 
 @Injectable()
 export class TradesService {

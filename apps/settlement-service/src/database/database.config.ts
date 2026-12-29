@@ -1,7 +1,7 @@
 import { TypeOrmModuleOptions } from '@nestjs/typeorm';
-import { LedgerEntry } from '../trades/entities/ledger-entry.entity';
-import { SettledTrade } from '../trades/entities/settled-trade.entity';
-import { Wallet } from '../trades/entities/wallet.entity';
+import { LedgerEntry } from './entities/ledger-entry.entity';
+import { SettledTrade } from './entities/settled-trade.entity';
+import { Wallet } from './entities/wallet.entity';
 
 // a function, not a constant: it must run after ConfigModule has read .env,
 // a constant would be filled already when this file is imported

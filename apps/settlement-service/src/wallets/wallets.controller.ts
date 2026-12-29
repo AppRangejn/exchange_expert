@@ -2,7 +2,7 @@ import { Controller, Get, Param, ParseUUIDPipe, UseGuards } from '@nestjs/common
 import { ApiExcludeController } from '@nestjs/swagger';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Wallet } from '../trades/entities/wallet.entity';
+import { Wallet } from '../database/entities/wallet.entity';
 import { InternalSecretGuard } from './internal-secret.guard';
 
 // internal: the engine checks who the user is and asks for their wallet only

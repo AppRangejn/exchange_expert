@@ -1,6 +1,6 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
-import { CASH } from '../trades/entities/wallet.entity';
+import { CASH } from '../database/entities/wallet.entity';
 
 interface Totals {
   trades: number;

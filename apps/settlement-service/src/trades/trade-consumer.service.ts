@@ -65,7 +65,7 @@ export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
     return more;
   }
 
-  // for /metrics: what is waiting in the queue and what was put aside
+  // for /metrics and /status: what is waiting in the queue and what was put aside.
   // null = Redis does not answer; never 0, that would read as "queue empty"
   async queueState(): Promise<{ notProcessed: number; dead: number } | null> {
     // asked at once: a command would wait for the connection for many seconds

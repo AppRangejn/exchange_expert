@@ -1,4 +1,4 @@
-// the same names as in matching-engine-service (trade-publisher.service.ts)
+// the same names as in matching-engine-service (trades/queue-names.ts)
 export const TRADE_INSTRUMENTS = 'trade-instruments';
 export const tradeStream = (instrument: string) => `trades:${instrument}`;
 

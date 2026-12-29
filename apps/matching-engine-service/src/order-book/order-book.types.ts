@@ -12,7 +12,8 @@ export interface Trade {
   executedAt: Date;
 }
 
-// what the person who sent the order gets back
+// a trade without the people: for the sender of the order and for everybody
+// who watches the book
 export type PublicTrade = Pick<Trade, 'id' | 'instrument' | 'price' | 'quantity' | 'executedAt'>;
 
 export interface BookSnapshot {

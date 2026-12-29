@@ -3,8 +3,9 @@ import { NextResponse } from 'next/server';
 // without this Next.js would build the answer once and serve it forever
 export const dynamic = 'force-dynamic';
 
+// not through the gateway: it would answer for only one of them
 const ENGINES = [
-  process.env.MATCHING_ENGINE_URL ?? 'http://localhost:3001',
+  process.env.MATCHING_ENGINE_1_URL ?? 'http://localhost:3001',
   process.env.MATCHING_ENGINE_2_URL ?? 'http://localhost:3011',
 ];
 const SETTLEMENT_URL = process.env.SETTLEMENT_URL ?? 'http://localhost:3002';

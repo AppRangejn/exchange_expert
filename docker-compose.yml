@@ -41,15 +41,15 @@ services:
     environment:
       DATABASE_HOST: exchange-db
       REDIS_HOST: redis
-    # the website talks to this one, it must come back after a crash
     restart: on-failure
     depends_on:
       - exchange-db
       - redis
     ports:
-      - '3001:3001'
+      # direct access for the chaos test, everybody else comes through the gateway
+      - '127.0.0.1:3010:3001'
 
-  # second instance, to try failover
+  # second instance, takes over when the first one is down
   matching-engine-2:
     logging: *logging
     build: ./apps/matching-engine-service
@@ -63,7 +63,20 @@ services:
     depends_on:
       - matching-engine-service
     ports:
-      - '3011:3001'
+      - '127.0.0.1:3011:3001'
+
+  # nginx: one address for both engines
+  gateway:
+    logging: *logging
+    image: nginx:1.28-alpine
+    volumes:
+      - ./apps/gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+    restart: on-failure
+    depends_on:
+      - matching-engine-service
+      - matching-engine-2
+    ports:
+      - '3001:3001'
 
   settlement-service:
     logging: *logging
@@ -84,16 +97,16 @@ services:
     build:
       context: ./apps/frontend
       args:
-        # the address of the engine as the browser sees it
+        # the address of the gateway as the browser sees it
         NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-ws://localhost:3001}
     env_file:
       - ./apps/frontend/.env.example
       - path: ./apps/frontend/.env
         required: false
     environment:
-      MATCHING_ENGINE_URL: http://matching-engine-service:3001
+      MATCHING_ENGINE_URL: http://gateway:3001
     depends_on:
-      - matching-engine-service
+      - gateway
     ports:
       - '3000:3000'
 

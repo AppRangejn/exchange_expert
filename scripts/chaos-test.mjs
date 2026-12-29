@@ -8,7 +8,7 @@
 import { execFileSync } from 'node:child_process';
 
 const ENGINES = {
-  'matching-engine-service': process.env.ENGINE_1_URL ?? 'http://localhost:3001',
+  'matching-engine-service': process.env.ENGINE_1_URL ?? 'http://localhost:3010',
   'matching-engine-2': process.env.ENGINE_2_URL ?? 'http://localhost:3011',
 };
 const SETTLEMENT_URL = process.env.SETTLEMENT_URL ?? 'http://localhost:3002';

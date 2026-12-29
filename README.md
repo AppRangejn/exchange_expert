@@ -9,6 +9,7 @@ between the two wallets.
 | Matching engine, 2 instances (NestJS): login, orders, order book, WebSocket | `apps/matching-engine-service` |
 | Settlement (NestJS): wallets, ledger, reconciliation | `apps/settlement-service` |
 | Website (Next.js) | `apps/frontend` |
+| nginx: one address for both engines | `apps/gateway` |
 | PostgreSQL and Redis | `docker-compose.yml` |
 
 ## How to run
@@ -18,7 +19,9 @@ docker compose up --build
 ```
 
 - Website: http://localhost:3000
-- Engines: http://localhost:3001 and http://localhost:3011
+- API: http://localhost:3001 (nginx, it passes requests to a working engine)
+- Each engine directly, only from the same computer: http://localhost:3010 and
+  http://localhost:3011
 - Settlement: http://localhost:3002
 - Swagger: http://localhost:3001/docs and http://localhost:3002/docs
 
@@ -109,6 +112,13 @@ seconds, so it doesn't have to wait for a new order.
 - the owner was stopped normally: it gives the keys back at once.
 
 New orders get error 503 or 504 during this time.
+
+**How the website finds a working engine.** The website and the browser know only
+nginx. It sends everything to the first engine, and to the second one while the
+first does not answer. The second one is only a reserve: with requests to both in
+turn, two orders sent together could change places on the way. An order is passed
+to the second engine only if the first never got it. If it was already sent, the
+answer is 504, never a second try.
 
 **Split brain.** An old owner may not know yet that it lost the key. So every new
 owner gets a bigger number (epoch) in the database, and every write checks this
@@ -224,6 +234,7 @@ These were found later, while testing the changes.
 | 32 | The order form checked nothing, for a wrong price the user saw a list of technical errors from the engine | The form checks the fields before sending, the engine still checks them again | steps below |
 | 33 | A very small quantity was shown as `1e-8` | It is shown as `0.00000001` | steps below |
 | 34 | While the database was down, the engine answered 500 and the user didn't know what to do | 503 "try again", the order was not saved | `database-down.spec.ts` |
+| 35 | The website knew only the first engine. When it died, the second one took the instruments, but the website stayed down | nginx passes requests to an engine which works | steps below |
 
 ### How to reproduce
 
@@ -246,7 +257,7 @@ Where the table names a test, the test repeats the problem. The rest is here.
 - **20**: remove `setupFiles` for Jest in `package.json` of settlement and run the
   tests while the stack is running. Both read the same queues.
 - **22**: run `docker compose pause matching-engine-service` and send an order from
-  the website. After 10 seconds it asks to check "My orders". Before the fix there
+  the website. After 8 seconds it asks to check "My orders". Before the fix there
   was no time limit.
 - **26**: put `JWT_ACCESS_SECRET=my-secret` into
   `apps/matching-engine-service/.env`, start the stack and run
@@ -260,6 +271,10 @@ Where the table names a test, the test repeats the problem. The rest is here.
   errors in English, now it is one clear message.
 - **33**: buy `0.00000001` of something and look at the last trades on
   `/orderbook`.
+- **35**: open `/orderbook`, run `docker compose kill matching-engine-service` and
+  send an order from the website. The order is accepted and the book is `live`
+  again in about 10 seconds. Before the fix both stayed down until the engine was
+  started again. `docker compose start matching-engine-service` brings it back.
 
 ## Chaos test
 
@@ -316,9 +331,8 @@ reconciliation answered `ok`.
 
 ## Not done and possible improvements
 
-- No load balancer. The website knows only the first engine. If it dies, the
-  second one takes the instruments, but you can reach it only through the API on
-  port 3011.
+- nginx is a single entrance. If it crashes, Docker starts it again, but nothing
+  works in between. A real system would run two of them.
 - Money is not checked before an order, so a balance can go below zero.
 - Any logged-in user can create a new instrument just by sending an order. A list
   of allowed instruments would fix it.

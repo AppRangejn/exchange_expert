@@ -9,6 +9,7 @@ import {
 import { Server, Socket } from 'socket.io';
 import { Repository } from 'typeorm';
 import { diffBooks } from './book-delta';
+import { SubscribeLimit } from './subscribe-limit';
 import { BookFeedService } from './book-feed.service';
 import { BookDepth } from '../order-book/order-book.types';
 import { INSTRUMENT_PATTERN } from '../orders/dto/submit-order.dto';
@@ -18,15 +19,6 @@ import { WEBSOCKET_OPTIONS } from '../config/websocket-options';
 
 const RECENT_TRADES = 20;
 const RESEND_MS = 5000;
-// subscribing needs no login and costs database queries, so one connection can
-// do it only so often. The website asks once, and every 2 s while unanswered
-const SUBSCRIBE_LIMIT = 20;
-const SUBSCRIBE_WINDOW_MS = 10_000;
-
-interface SubscribeCount {
-  since: number;
-  count: number;
-}
 
 /**
  * Live order book over websocket. A client subscribes to one instrument, gets
@@ -41,8 +33,7 @@ export class OrdersGateway implements OnGatewayConnection, OnModuleInit, OnModul
   private resending = false;
   // the book last sent to each room, the next change is counted from it
   private readonly sent = new Map<string, BookDepth>();
-  // dropped by itself together with the connection
-  private readonly subscribes = new WeakMap<Socket, SubscribeCount>();
+  private readonly subscribeLimit = new SubscribeLimit();
 
   constructor(
     private readonly orders: OrdersService,
@@ -104,7 +95,8 @@ export class OrdersGateway implements OnGatewayConnection, OnModuleInit, OnModul
   @SubscribeMessage('subscribe')
   async subscribe(client: Socket, instrument: string) {
     if (typeof instrument !== 'string' || !INSTRUMENT_PATTERN.test(instrument)) return;
-    if (!this.maySubscribe(client)) return;
+    // not answered, not disconnected: a real page asks again in 2 s
+    if (!this.subscribeLimit.allows(client)) return;
 
     // one connection watches one instrument: leave the previous one. Other
     // rooms (the own id, the wallet) do not look like an instrument
@@ -131,17 +123,5 @@ export class OrdersGateway implements OnGatewayConnection, OnModuleInit, OnModul
       const stored = await this.feed.latest(instrument).catch(() => null);
       if (stored) client.emit('snapshot', stored);
     }
-  }
-
-  private maySubscribe(client: Socket): boolean {
-    const now = Date.now();
-    let window = this.subscribes.get(client);
-    if (!window || now - window.since >= SUBSCRIBE_WINDOW_MS) {
-      window = { since: now, count: 0 };
-      this.subscribes.set(client, window);
-    }
-    window.count += 1;
-    // not answered, not disconnected: a real page asks again in 2 s
-    return window.count <= SUBSCRIBE_LIMIT;
   }
 }

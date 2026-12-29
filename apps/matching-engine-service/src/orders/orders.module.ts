@@ -1,30 +1,17 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { OrdersService } from './orders.service';
-import { OrdersController } from './orders.controller';
-import { OrderBookService } from '../order-book/order-book.service';
-import { OrdersGateway } from '../live-book/orders.gateway';
 import { Order } from '../database/entities/order.entity';
-import { BookFeedService } from '../live-book/book-feed.service';
-import { TradePublisherService } from '../trades/trade-publisher.service';
-import { OrderRateLimitGuard } from './order-rate-limit.guard';
-import { ForwardSecretService } from '../forwarding/forward-secret.service';
+import { BookFeedModule } from '../live-book/book-feed.module';
 import { LocksModule } from '../locks/locks.module';
-import { InstrumentOwner } from '../database/entities/instrument-owner.entity';
-import { TradeRecord } from '../database/entities/trade.entity';
+import { OrderBookModule } from '../order-book/order-book.module';
+import { OrderRateLimitGuard } from './order-rate-limit.guard';
+import { OrdersController } from './orders.controller';
+import { OrdersService } from './orders.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Order, InstrumentOwner, TradeRecord]), LocksModule],
+  imports: [TypeOrmModule.forFeature([Order]), OrderBookModule, BookFeedModule, LocksModule],
   controllers: [OrdersController],
-  providers: [
-    OrdersService,
-    OrderBookService,
-    OrdersGateway,
-    BookFeedService,
-    TradePublisherService,
-    OrderRateLimitGuard,
-    ForwardSecretService,
-  ],
-  exports: [OrderBookService],
+  providers: [OrdersService, OrderRateLimitGuard],
+  exports: [OrdersService], // the websocket gateway reads the book through it
 })
 export class OrdersModule {}

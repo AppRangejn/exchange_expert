@@ -2,6 +2,8 @@ import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 export type OrderSide = 'buy' | 'sell';
 export type OrderStatus = 'open' | 'partially_filled' | 'filled' | 'cancelled';
+// the order still waits in the book
+export const OPEN_STATUSES: OrderStatus[] = ['open', 'partially_filled'];
 
 @Entity('orders')
 // loading the book of an instrument, and checking that it exists

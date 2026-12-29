@@ -2,7 +2,7 @@ import { ConflictException, Injectable, Logger, NotFoundException } from '@nestj
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
-import { Order } from '../database/entities/order.entity';
+import { OPEN_STATUSES, Order } from '../database/entities/order.entity';
 import { OrderBookService } from '../order-book/order-book.service';
 import { SubmitOrderDto } from './dto/submit-order.dto';
 import { InstrumentQueue } from './instrument-queue';
@@ -69,7 +69,7 @@ export class OrdersService {
   // finished ones
   async listOwn(ownerId: string): Promise<Order[]> {
     const [waiting, finished] = await Promise.all([
-      this.orders.find({ where: { ownerId, status: In(['open', 'partially_filled']) } }),
+      this.orders.find({ where: { ownerId, status: In(OPEN_STATUSES) } }),
       this.orders.find({
         where: { ownerId, status: In(['filled', 'cancelled']) },
         order: { createdAt: 'DESC' },
@@ -100,7 +100,7 @@ export class OrdersService {
 
   private async restoreBook(instrument: string, epoch: number): Promise<void> {
     const open = await this.orders.find({
-      where: { instrument, status: In(['open', 'partially_filled']) },
+      where: { instrument, status: In(OPEN_STATUSES) },
     });
     this.orderBook.restore(
       instrument,
@@ -202,7 +202,7 @@ export class OrdersService {
   // same moment can pass the limit by a few; that does no harm
   private async checkOpenOrders(ownerId: string): Promise<void> {
     const open = await this.orders.count({
-      where: { ownerId, status: In(['open', 'partially_filled']) },
+      where: { ownerId, status: In(OPEN_STATUSES) },
     });
     if (open >= this.maxOpenOrders) {
       throw new ConflictException('Забагато відкритих заявок: спершу скасуйте якусь');

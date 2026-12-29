@@ -63,14 +63,6 @@ export class OrderBookService {
     return removed;
   }
 
-  findOrder(instrument: string, orderId: string): Order | undefined {
-    const book = this.getOrInit(instrument);
-    return (
-      book.bids.find((o) => o.id === orderId) ??
-      book.asks.find((o) => o.id === orderId)
-    );
-  }
-
   private bumpSeq(instrument: string): void {
     this.seqs.set(instrument, (this.seqs.get(instrument) ?? 0) + 1);
   }

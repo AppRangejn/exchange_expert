@@ -4,7 +4,6 @@ import {
   Injectable,
   Logger,
   OnModuleDestroy,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { DataSource, Repository } from 'typeorm';
@@ -13,6 +12,7 @@ import { Order } from '../database/entities/order.entity';
 import { TradeRecord } from '../database/entities/trade.entity';
 import { NotOwnerException } from './not-owner.exception';
 import { RedisLockService } from './redis-lock.service';
+import { SwitchingException } from './switching.exception';
 import { positiveInt } from '../config/env';
 
 export type Takeover = (epoch: number) => Promise<void>;
@@ -49,7 +49,7 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
   // Must not run twice at once for one instrument (the caller queues it).
   async claim(instrument: string, onTakeover: Takeover): Promise<void> {
     // a key taken now would stay after we exit, and block others for the TTL
-    if (this.stopping) throw this.stoppingError();
+    if (this.stopping) throw new SwitchingException();
     if (this.owned.has(instrument)) return;
 
     const takeover = this.takeOver(instrument, onTakeover);
@@ -65,7 +65,7 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
     const key = this.key(instrument);
     if (!(await this.lock.acquire(key, this.id, this.ttlMs))) {
       const holder = await this.lock.get(key);
-      if (!holder) throw new ServiceUnavailableException('Біржа перемикається на інший сервер, спробуйте ще');
+      if (!holder) throw new SwitchingException();
       throw new NotOwnerException(holder.split('|')[0]);
     }
 
@@ -78,8 +78,8 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
     try {
       const epoch = await this.nextEpoch(instrument);
       await onTakeover(epoch);
-      if (lost) throw new ServiceUnavailableException('Біржа перемикається на інший сервер, спробуйте ще');
-      if (this.stopping) throw this.stoppingError(); // the catch gives the key back
+      if (lost) throw new SwitchingException();
+      if (this.stopping) throw new SwitchingException(); // the catch gives the key back
       this.owned.set(instrument, { epoch, stop });
       this.logger.log(`Took ownership of ${instrument}, epoch ${epoch}`);
     } catch (err) {
@@ -95,7 +95,7 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
     work: (orders: Repository<Order>, trades: Repository<TradeRecord>) => Promise<T>,
   ): Promise<T> {
     const mine = this.owned.get(instrument);
-    if (!mine) throw new ServiceUnavailableException('Біржа перемикається на інший сервер, спробуйте ще');
+    if (!mine) throw new SwitchingException();
 
     try {
       return await this.dataSource.transaction(async (manager) => {
@@ -105,7 +105,7 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
           lock: { mode: 'pessimistic_write' },
         });
         if (row?.epoch !== mine.epoch) {
-          throw new ServiceUnavailableException('Біржа перемикається на інший сервер, спробуйте ще');
+          throw new SwitchingException();
         }
         return work(manager.getRepository(Order), manager.getRepository(TradeRecord));
       });
@@ -137,10 +137,6 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
       await this.lock.release(this.key(instrument), this.id).catch(() => undefined);
     }
     this.owned.clear();
-  }
-
-  private stoppingError() {
-    return new ServiceUnavailableException('Біржа перемикається на інший сервер, спробуйте ще');
   }
 
   private key(instrument: string) {

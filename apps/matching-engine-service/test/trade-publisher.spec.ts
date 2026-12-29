@@ -2,11 +2,8 @@ import { randomUUID } from 'crypto';
 import Redis from 'ioredis';
 import { DataSource } from 'typeorm';
 import { TradeRecord } from '../src/database/entities/trade.entity';
-import {
-  TRADE_INSTRUMENTS,
-  TradePublisherService,
-  tradeStream,
-} from '../src/trades/trade-publisher.service';
+import { TRADE_INSTRUMENTS, tradeStream } from '../src/trades/queue-names';
+import { TradePublisherService } from '../src/trades/trade-publisher.service';
 
 // needs a real Redis: docker compose up -d redis
 describe('TradePublisherService', () => {

@@ -1,5 +1,5 @@
 import { Repository } from 'typeorm';
-import { runWithTrace } from '../src/logging/trace';
+import { runWithTrace } from '../src/logging/trace-context';
 import { InstrumentOwnershipService } from '../src/locks/instrument-ownership.service';
 import { BookFeedService } from '../src/live-book/book-feed.service';
 import { Order } from '../src/database/entities/order.entity';

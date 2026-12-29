@@ -2,11 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { DataSource, In, IsNull } from 'typeorm';
 import { TradeRecord } from '../database/entities/trade.entity';
 import { createRedis } from '../redis/create-redis';
-
-// one stream per instrument keeps the order of its trades
-export const tradeStream = (instrument: string) => `trades:${instrument}`;
-// the consumer reads this set to know which streams exist
-export const TRADE_INSTRUMENTS = 'trade-instruments';
+import { TRADE_INSTRUMENTS, tradeStream } from './queue-names';
 
 const PUBLISH_EVERY_MS = 500;
 const BATCH_SIZE = 100;

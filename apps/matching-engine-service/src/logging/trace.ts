@@ -1,20 +1,12 @@
 import { Logger } from '@nestjs/common';
-import { AsyncLocalStorage } from 'async_hooks';
 import { randomUUID } from 'crypto';
 import { NextFunction, Request, Response } from 'express';
 import { count } from '../monitoring/metrics';
 import { isFromOtherEngine } from '../forwarding/owner-forwarder';
+import { TRACE_HEADER, runWithTrace } from './trace-context';
 
-export const TRACE_HEADER = 'x-trace-id';
 // a client value goes into our logs, so only short simple ids are accepted
 const VALID_ID = /^[A-Za-z0-9-]{8,64}$/;
-
-// remembers the id for everything done while one request is handled,
-// so it does not have to be passed through every function
-const storage = new AsyncLocalStorage<string>();
-
-export const currentTraceId = () => storage.getStore();
-export const runWithTrace = <T>(traceId: string, work: () => T): T => storage.run(traceId, work);
 
 const logger = new Logger('HTTP');
 const MONITORING = ['/status', '/metrics'];

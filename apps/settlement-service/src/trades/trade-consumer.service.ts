@@ -3,7 +3,6 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { count } from '../monitoring/metrics';
 import { createRedis } from '../redis/create-redis';
-import { logConnection } from '../redis/redis-log';
 import { SettleTradeDto } from './dto/settle-trade.dto';
 import {
   DEAD_STREAM,
@@ -28,7 +27,7 @@ type StreamReply = [stream: string, entries: [id: string, fields: string[]][]][]
 @Injectable()
 export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(TradeConsumerService.name);
-  private readonly redis = createRedis();
+  private readonly redis = createRedis('trade consumer');
   private timer?: NodeJS.Timeout;
   private running: Promise<unknown> | null = null;
   private stopping = false;
@@ -36,7 +35,6 @@ export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly trades: TradesService) {}
 
   onModuleInit() {
-    logConnection(this.redis, 'trade consumer');
     this.timer = setInterval(() => {
       if (this.running) return;
       this.running = this.consumeBacklog()

@@ -1,7 +1,7 @@
 import { GatewayTimeoutException, HttpException } from '@nestjs/common';
 import { timingSafeEqual } from 'crypto';
 import { NotOwnerException } from '../locks/not-owner.exception';
-import { TRACE_HEADER, currentTraceId } from '../logging/trace';
+import { TRACE_HEADER, currentTraceId } from '../logging/trace-context';
 
 const FORWARDED_HEADER = 'x-engine-forwarded';
 

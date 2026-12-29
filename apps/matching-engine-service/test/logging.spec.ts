@@ -2,7 +2,8 @@ import { Logger } from '@nestjs/common';
 import { EventEmitter } from 'events';
 import { Request, Response } from 'express';
 import { JsonLogger } from '../src/logging/json-logger';
-import { currentTraceId, runWithTrace, traceRequests } from '../src/logging/trace';
+import { traceRequests } from '../src/logging/trace';
+import { currentTraceId, runWithTrace } from '../src/logging/trace-context';
 
 // sends a fake request through the middleware and returns the id it got
 function idFor(header?: string): string {

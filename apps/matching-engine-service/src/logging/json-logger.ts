@@ -1,5 +1,5 @@
 import { LoggerService } from '@nestjs/common';
-import { currentTraceId } from './trace';
+import { currentTraceId } from './trace-context';
 
 /**
  * One JSON object per line, so logs can be searched by any field.

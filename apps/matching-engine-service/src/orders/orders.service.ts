@@ -11,7 +11,7 @@ import type { MatchResult } from '../order-book/order-book.types';
 import { InstrumentOwnershipService } from '../locks/instrument-ownership.service';
 import { BookFeedService } from '../live-book/book-feed.service';
 import { PublicTrade } from '../order-book/order-book.types';
-import { currentTraceId } from '../logging/trace';
+import { currentTraceId } from '../logging/trace-context';
 import { count } from '../monitoring/metrics';
 import { positiveInt } from '../config/env';
 

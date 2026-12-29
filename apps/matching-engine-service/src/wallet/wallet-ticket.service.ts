@@ -1,7 +1,6 @@
 import { Injectable, OnApplicationShutdown, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import Redis from 'ioredis';
-import { logConnection } from '../logging/redis-log';
+import { createRedis } from '../redis/create-redis';
 
 const TICKET_SECONDS = 30;
 const key = (ticket: string) => `ws-ticket:${ticket}`;
@@ -13,16 +12,10 @@ const key = (ticket: string) => `ws-ticket:${ticket}`;
  */
 @Injectable()
 export class WalletTicketService implements OnApplicationShutdown {
-  private readonly redis = new Redis({
-    host: process.env.REDIS_HOST ?? 'localhost',
-    port: Number(process.env.REDIS_PORT ?? 6379),
+  private readonly redis = createRedis('wallet tickets', {
     maxRetriesPerRequest: 1, // fail fast, the page asks again later
     commandTimeout: 2000,
   });
-
-  constructor() {
-    logConnection(this.redis, 'wallet tickets');
-  }
 
   async issue(userId: string): Promise<string> {
     const ticket = randomUUID();

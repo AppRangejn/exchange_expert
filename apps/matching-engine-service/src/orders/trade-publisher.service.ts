@@ -1,8 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import Redis from 'ioredis';
 import { DataSource, In, IsNull } from 'typeorm';
 import { TradeRecord } from '../database/entities/trade.entity';
-import { logConnection } from '../logging/redis-log';
+import { createRedis } from '../redis/create-redis';
 
 // one stream per instrument keeps the order of its trades
 export const tradeStream = (instrument: string) => `trades:${instrument}`;
@@ -21,9 +20,7 @@ const PUBLISHER_LOCK_ID = 7001; // any number, the same on every instance
 @Injectable()
 export class TradePublisherService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(TradePublisherService.name);
-  private readonly redis = new Redis({
-    host: process.env.REDIS_HOST ?? 'localhost',
-    port: Number(process.env.REDIS_PORT ?? 6379),
+  private readonly redis = createRedis('trade publisher', {
     maxRetriesPerRequest: 1, // fail fast, the next tick tries again
   });
   private timer?: NodeJS.Timeout;
@@ -33,7 +30,6 @@ export class TradePublisherService implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly dataSource: DataSource) {}
 
   onModuleInit() {
-    logConnection(this.redis, 'trade publisher');
     this.timer = setInterval(() => {
       if (this.running) return; // the previous round is still working
       this.running = this.publishBacklog()

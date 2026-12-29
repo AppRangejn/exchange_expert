@@ -220,7 +220,7 @@ test which always passes (1).
 | 7 | Cancel set the remaining quantity to 0, as if the order was filled | The remaining quantity is kept | `fill-persistence.spec.ts` |
 | 8 | After a restart the book was empty, but the orders were still open in the database | A new owner loads them | `restore-book.spec.ts`, chaos test |
 | 9 | The website got no book updates and couldn't notice it. The book also showed user IDs | Every change has a number, only price and quantity are public | `live-book.spec.ts` |
-| 10 | The Redis lock had no TTL, its release was not atomic, and nobody used it | TTL, renewal, Lua scripts, epoch in the database | `redis-lock.spec.ts`, `ownership.spec.ts` |
+| 10 | The Redis lock had no TTL, its release was not atomic, and nobody used it | TTL, renewal, Lua scripts, epoch in the database | `redis-lock.spec.ts`, `ownership.spec.ts`, `two-owners.spec.ts` |
 | 11 | `POST /trades/settle` was open to everybody | Removed, trades come only from the queue | steps below |
 | 12 | No limits for price and quantity, big numbers lost precision | Limits, error 400 | `order-limits.spec.ts` |
 | 13 | The website didn't send the token, and every error became 400 | Login page, real status codes | steps below |
@@ -245,7 +245,7 @@ These were found later, while testing the changes.
 | 25 | The secret between the engines was in `.env.example`, with it anyone could skip the rate limit | A random one by default | `forward-secret.spec.ts` |
 | 26 | Docker read only `.env.example` and ignored `.env` | `.env` is read after it | steps below |
 | 27 | Reconciliation said `ok` when settlement had a trade which the engine didn't | Both sides are compared | `settlement.spec.ts` |
-| 28 | A hung engine kept a row locked, and the new owner waited with no limit | Postgres closes a transaction which is silent for 5 seconds | steps below |
+| 28 | A hung engine kept a row locked, and the new owner waited with no limit | Postgres closes a transaction which is silent for 5 seconds | `two-owners.spec.ts` |
 | 29 | A book with more than about 110,000 orders couldn't be loaded by a new owner | The newest time is searched one by one, not with `Math.max(...all)` | `restore-book.spec.ts` |
 | 30 | Reconciliation with a very old date gave 500 | It gives 400 | `reconciliation-dates.spec.ts` |
 | 31 | If the database saved an order but the connection broke before its answer, the user got 500 and could send the order again | 504 "check your orders", the real error goes to the log | `ownership.spec.ts` |
@@ -284,10 +284,6 @@ Where the table names a test, the test repeats the problem. The rest is here.
   `apps/matching-engine-service/.env`, start the stack and run
   `docker compose exec matching-engine-service printenv JWT_ACCESS_SECRET`. Before
   the fix it printed `change-me-access`.
-- **28**: remove `idle_in_transaction_session_timeout` in `database.config.ts`, send
-  many orders at once and `docker compose pause` the owner in the middle. If it
-  was inside a transaction, the other engine waits until you unpause it. With
-  the fix it accepts orders after 13 seconds.
 - **32**: type `abc` as the price on `/orders`. Before the fix there were four
   errors in English, now it is one clear message.
 - **33**: buy `0.00000001` of something and look at the last trades on

@@ -103,6 +103,9 @@ The website gets the full book once, and then only the price levels which
 changed. Every change has a number. If the page sees a gap, or reconnects, it
 asks for the full book again and shows `stale` or `reconnecting` meanwhile.
 
+The list of last trades is checked by the server. Every 5 seconds it compares the
+number of the last trade it sent with the database, and sends what was missed.
+
 ## Failover
 
 The owner holds a key `owner:<instrument>` in Redis. The key lives 10 seconds and
@@ -252,6 +255,7 @@ These were found later, while testing the changes.
 | 35 | The website knew only the first engine. When it died, the second one took the instruments, but the website stayed down | nginx passes requests to an engine which works | steps below |
 | 36 | TypeORM changed the tables itself (`synchronize`). A changed column type or an older version of the code deleted the data of the column | Migrations | `migrations.spec.ts` |
 | 37 | Trades of one order had the same time, so they came to the queue in a random order | Every trade has a number inside its instrument | `trade-order.spec.ts`, chaos test |
+| 38 | If the engine died after saving a trade but before announcing it, people who watched the book never saw the trade | The server finds missed trades by their numbers and sends them | `trade-tape.spec.ts` |
 
 ### How to reproduce
 

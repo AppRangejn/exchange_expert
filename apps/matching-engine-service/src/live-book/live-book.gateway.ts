@@ -10,6 +10,7 @@ import { Server, Socket } from 'socket.io';
 import { Repository } from 'typeorm';
 import { diffBooks } from './book-delta';
 import { SubscribeLimit } from './subscribe-limit';
+import { TradeTape } from './trade-tape';
 import { BookFeedService } from './book-feed.service';
 import { BookDepth } from '../order-book/order-book.types';
 import { INSTRUMENT_PATTERN } from '../order-book/instrument';
@@ -17,7 +18,6 @@ import { TradeRecord } from '../database/entities/trade.entity';
 import { OrdersService } from '../orders/orders.service';
 import { WEBSOCKET_OPTIONS } from '../config/websocket-options';
 
-const RECENT_TRADES = 20;
 const RESEND_MS = 5000;
 
 /**
@@ -34,18 +34,24 @@ export class LiveBookGateway implements OnGatewayConnection, OnModuleInit, OnMod
   // the book last sent to each room, the next change is counted from it
   private readonly sent = new Map<string, BookDepth>();
   private readonly subscribeLimit = new SubscribeLimit();
+  private readonly tape: TradeTape;
 
   constructor(
     private readonly orders: OrdersService,
     private readonly feed: BookFeedService,
-    @InjectRepository(TradeRecord) private readonly trades: Repository<TradeRecord>,
-  ) {}
+    @InjectRepository(TradeRecord) trades: Repository<TradeRecord>,
+  ) {
+    this.tape = new TradeTape(trades);
+  }
 
   async onModuleInit() {
     // the book may come from another instance
     await this.feed.onBook((instrument, depth) => this.sendChanges(instrument, depth));
     await this.feed.onTrades((instrument, trades) => {
-      for (const trade of trades) this.server.to(instrument).emit('trade', trade);
+      for (const trade of trades) {
+        this.server.to(instrument).emit('trade', trade);
+        this.tape.sent(instrument, trade.seq);
+      }
     });
     this.resendTimer = setInterval(() => void this.resendSeqs(), RESEND_MS);
   }
@@ -71,14 +77,17 @@ export class LiveBookGateway implements OnGatewayConnection, OnModuleInit, OnMod
     if (this.resending) return; // the previous round is still working
     this.resending = true;
     try {
-      for (const room of this.server.sockets.adapter.rooms.keys()) {
-        if (!INSTRUMENT_PATTERN.test(room)) continue;
+      const rooms = [...this.server.sockets.adapter.rooms.keys()];
+      const watched = new Set(rooms.filter((room) => INSTRUMENT_PATTERN.test(room)));
+      this.tape.keepOnly(watched);
+      for (const room of watched) {
         // an owner which died after saving an order never published it, and on a
         // quiet instrument no request would make anybody take over. Asking for
         // the depth does: a free instrument is loaded from the db and published.
         // With a living owner nothing changes. Not awaited: a busy instrument
         // must not hold back the numbers of the others
         void this.orders.getDepth(room).catch(() => undefined);
+        void this.sendMissedTrades(room).catch(() => undefined);
         const stored = await this.feed.latest(room).catch(() => null);
         // only to our own clients, every instance does this for itself
         if (stored) this.server.to(room).emit('head', stored.seq);
@@ -86,6 +95,12 @@ export class LiveBookGateway implements OnGatewayConnection, OnModuleInit, OnMod
     } finally {
       this.resending = false;
     }
+  }
+
+  // one query for everybody who watches the instrument, on this instance
+  private async sendMissedTrades(instrument: string): Promise<void> {
+    const missed = await this.tape.missed(instrument);
+    if (missed.length > 0) this.server.to(instrument).emit('trades', missed);
   }
 
   handleConnection(client: Socket) {
@@ -105,22 +120,7 @@ export class LiveBookGateway implements OnGatewayConnection, OnModuleInit, OnMod
     }
     await client.join(instrument);
 
-    // any instance can read the history, no ownership needed.
-    // Only these columns: who bought and sold stays private
-    const recent = await this.trades.find({
-      select: {
-        id: true,
-        instrument: true,
-        seq: true,
-        price: true,
-        quantity: true,
-        executedAt: true,
-      },
-      where: { instrument },
-      order: { seq: 'DESC' },
-      take: RECENT_TRADES,
-    });
-    client.emit('trades', recent);
+    client.emit('trades', await this.tape.recent(instrument));
 
     // full picture on request; later changes arrive as 'delta'
     try {

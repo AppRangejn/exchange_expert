@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { DataSource, DataSourceOptions } from 'typeorm';
 import { databaseOptions } from '../src/database/database.config';
+import { InitialTables1798540000000 } from '../src/database/migrations/1798540000000-initial-tables';
 import { connectAndMigrate } from '../src/database/run-migrations';
 
 // needs real Postgres: docker compose up -d exchange-db
@@ -60,13 +61,46 @@ describe('migrations', () => {
     expect(count).toBe(started[0].migrations.length);
   });
 
-  it('keep the data of a database made before migrations', async () => {
-    const old = await new DataSource({ ...options, migrations: [], synchronize: true }).initialize();
+  it('keep the data of a database made before migrations, and number its trades', async () => {
+    const old = await connectAndMigrate({
+      ...options,
+      migrations: [InitialTables1798540000000],
+    } as DataSourceOptions);
     opened.push(old);
-    await old.query(`insert into users (email, "passwordHash") values ('alice@example.com', 'hash')`);
+    await old.query('drop table engine_migrations'); // nobody kept a list then
+    await old.query("insert into users (email, \"passwordHash\") values ('alice@example.com', 'hash')");
+    // two trades of AAPL at the same time, one of TSLA in between
+    const add = (instrument: string, time: string) =>
+      old.query(
+        `insert into trades (id, instrument, "buyOrderId", "sellOrderId", "buyerId", "sellerId",
+           price, quantity, "executedAt") values ($1, $2, '', '', '', '', 1, 1, $3)`,
+        [randomUUID(), instrument, time],
+      );
+    await add('AAPL', '2026-01-03');
+    await add('AAPL', '2026-01-01');
+    await add('TSLA', '2026-01-02');
+    await add('AAPL', '2026-01-01');
 
     const dataSource = await migrate();
-    expect(await dataSource.query('select email from users')).toEqual([{ email: 'alice@example.com' }]);
+    expect(await dataSource.query('select email from users')).toEqual([
+      { email: 'alice@example.com' },
+    ]);
+    expect(
+      await dataSource.query(
+        `select instrument, seq, "executedAt"::date::text as day from trades order by instrument, seq`,
+      ),
+    ).toEqual([
+      { instrument: 'AAPL', seq: 1, day: '2026-01-01' },
+      { instrument: 'AAPL', seq: 2, day: '2026-01-01' },
+      { instrument: 'AAPL', seq: 3, day: '2026-01-03' },
+      { instrument: 'TSLA', seq: 1, day: '2026-01-02' },
+    ]);
+    expect(
+      await dataSource.query('select instrument, "lastTrade" from instrument_owners order by 1'),
+    ).toEqual([
+      { instrument: 'AAPL', lastTrade: 3 },
+      { instrument: 'TSLA', lastTrade: 1 },
+    ]);
     expect(await missing(dataSource)).toEqual([]);
   });
 });

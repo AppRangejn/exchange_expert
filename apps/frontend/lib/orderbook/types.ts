@@ -19,6 +19,7 @@ export interface BookDelta {
 
 export interface Trade {
   id: string;
+  seq: number; // grows with every trade of the instrument
   price: string;
   quantity: string;
   executedAt: string;

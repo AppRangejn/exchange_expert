@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import Redis from 'ioredis';
 import { DataSource } from 'typeorm';
@@ -11,6 +12,7 @@ import { TradeConsumerService } from '../src/trades/trade-consumer.service';
 import { TradesService } from '../src/trades/trades.service';
 import { WalletsController } from '../src/wallets/wallets.controller';
 import { InitialTables1798540000000 } from '../src/database/migrations/1798540000000-initial-tables';
+import { connectAndMigrate } from '../src/database/run-migrations';
 
 // needs real Postgres and Redis: docker compose up -d exchange-db redis
 // everything happens in a temporary db schema, your data is not touched
@@ -33,14 +35,14 @@ describe('settlement', () => {
   beforeAll(async () => {
     admin = await new DataSource(connection).initialize();
     await admin.query(`create schema ${schema}`);
-    dataSource = await new DataSource({
+    dataSource = await connectAndMigrate({
       ...connection,
       schema,
       extra: { options: `-c search_path=${schema},public` },
       entities: [Wallet, LedgerEntry, SettledTrade],
       migrations: [InitialTables1798540000000],
-      migrationsRun: true,
-    }).initialize();
+      installExtensions: false,
+    });
     // the table of the engine, only the columns which reconciliation reads
     await dataSource.query(
       `create table ${schema}.trades (
@@ -204,6 +206,37 @@ describe('settlement', () => {
       expect(await redis.xlen(DEAD_STREAM)).toBe(deadBefore + 1);
       const [unfinished] = (await redis.xpending(stream, 'settlement')) as [number];
       expect(unfinished).toBe(0);
+    });
+
+    it('notices trades which come in a wrong order, but settles them', async () => {
+      await consumer.onModuleDestroy();
+      const name = `N${randomUUID().slice(0, 8).toUpperCase()}`;
+      await redis.sadd(TRADE_INSTRUMENTS, name);
+      // 2 comes twice (a repeat is normal), 4 is missing
+      const seen = new Set<number>();
+      for (const seq of [1, 2, 2, 3, 5, 6]) {
+        const event = { ...trade(randomUUID(), randomUUID()), instrument: name, seq };
+        await redis.xadd(tradeStream(name), '*', 'trade', JSON.stringify(event));
+      }
+      const settle = jest.fn(async ({ seq }: SettleTradeDto) => {
+        const isNew = !seen.has(seq as number);
+        seen.add(seq as number);
+        return isNew;
+      });
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      consumer = new TradeConsumerService({ settle } as unknown as TradesService);
+      await new Promise((resolve) => setTimeout(resolve, 200)); // connecting
+
+      await consumer.consumeBacklog();
+      const reports = warn.mock.calls.map(([message]) => message);
+      warn.mockRestore();
+      await redis.del(tradeStream(name));
+      await redis.srem(TRADE_INSTRUMENTS, name);
+
+      expect(settle).toHaveBeenCalledTimes(6);
+      expect(reports).toEqual([
+        expect.objectContaining({ message: 'trade out of order', seq: 5, last: 3 }),
+      ]);
     });
 
     // here and not in its own file: two files would read the same queues at once

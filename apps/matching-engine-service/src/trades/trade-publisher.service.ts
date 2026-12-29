@@ -58,7 +58,8 @@ export class TradePublisherService implements OnModuleInit, OnModuleDestroy {
       const trades = manager.getRepository(TradeRecord);
       const pending = await trades.find({
         where: { publishedAt: IsNull() },
-        order: { executedAt: 'ASC' },
+        // not by time: many trades have the same one, and clocks can differ
+        order: { seq: 'ASC' },
         take: BATCH_SIZE,
       });
 
@@ -84,6 +85,7 @@ export class TradePublisherService implements OnModuleInit, OnModuleDestroy {
     const event = {
       tradeId: trade.id,
       instrument: trade.instrument,
+      seq: trade.seq,
       buyOrderId: trade.buyOrderId,
       sellOrderId: trade.sellOrderId,
       buyerId: trade.buyerId,

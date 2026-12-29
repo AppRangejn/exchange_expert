@@ -171,11 +171,16 @@ Kafka or RabbitMQ would be one more service to run, and this project is too smal
 for it. Redis writes every change to disk (`appendfsync always`), so queued trades
 survive a restart.
 
-**Order of events.** A Redis Stream keeps messages in the order they were added.
-There is one stream for each instrument, only one publisher works at a time, and
-settlement stops at the first trade which failed. Trades with the same
-millisecond (one big order can make many) have no fixed order between them. It
-doesn't change the balances, because settlement only adds and subtracts.
+**Order of events.** Every trade has a number inside its instrument: 1, 2, 3... The
+owner gives it in the transaction which saves the trade, while the row of the
+instrument is locked, so two engines can't give the same number and there are no
+gaps. Time is not enough for this: one order can make many trades in the same
+millisecond, and the clocks of two engines can differ.
+
+There is one stream for each instrument, a Redis Stream keeps the order in which
+messages were added, and only one publisher works at a time and sends trades by
+number. Settlement stops at the first trade which failed. If a number is missing or
+comes too early, it writes a warning and counts it in `trades_out_of_order_total`.
 
 The order book itself doesn't depend on the queue. Orders are put in order by the
 owner, the queue gets only finished trades.
@@ -246,6 +251,7 @@ These were found later, while testing the changes.
 | 34 | While the database was down, the engine answered 500 and the user didn't know what to do | 503 "try again", the order was not saved | `database-down.spec.ts` |
 | 35 | The website knew only the first engine. When it died, the second one took the instruments, but the website stayed down | nginx passes requests to an engine which works | steps below |
 | 36 | TypeORM changed the tables itself (`synchronize`). A changed column type or an older version of the code deleted the data of the column | Migrations | `migrations.spec.ts` |
+| 37 | Trades of one order had the same time, so they came to the queue in a random order | Every trade has a number inside its instrument | `trade-order.spec.ts`, chaos test |
 
 ### How to reproduce
 
@@ -320,6 +326,7 @@ ok   no order is stored twice
 ok   refused orders are not stored
 ok   what an order lost equals the sum of its trades (nothing filled twice)
 ok   every trade is settled exactly once
+ok   trades are in the queue in the order they were made, with no gaps
 ok   wallets match the trades
 ok   reconciliation: money adds up
 ok   the book equals the open orders in the db

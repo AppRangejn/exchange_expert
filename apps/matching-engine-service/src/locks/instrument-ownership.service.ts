@@ -90,9 +90,14 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
   }
 
   // Runs the write in a transaction, only if nobody took over after us.
+  // numberTrades reserves numbers for new trades and returns the first one
   async write<T>(
     instrument: string,
-    work: (orders: Repository<Order>, trades: Repository<TradeRecord>) => Promise<T>,
+    work: (
+      orders: Repository<Order>,
+      trades: Repository<TradeRecord>,
+      numberTrades: (count: number) => Promise<number>,
+    ) => Promise<T>,
   ): Promise<T> {
     const mine = this.owned.get(instrument);
     if (!mine) throw new SwitchingException();
@@ -107,7 +112,17 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
         if (row?.epoch !== mine.epoch) {
           throw new SwitchingException();
         }
-        return work(manager.getRepository(Order), manager.getRepository(TradeRecord));
+        // The row is locked until the commit, so nobody else can take the same
+        // numbers. If the transaction fails, they are free again: no gaps
+        const numberTrades = async (count: number) => {
+          const first = row.lastTrade + 1;
+          row.lastTrade += count;
+          await manager
+            .getRepository(InstrumentOwner)
+            .update({ instrument }, { lastTrade: row.lastTrade });
+          return first;
+        };
+        return work(manager.getRepository(Order), manager.getRepository(TradeRecord), numberTrades);
       });
     } catch (err) {
       // we do not know what reached the db: give the instrument up,

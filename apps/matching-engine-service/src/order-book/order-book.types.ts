@@ -14,7 +14,12 @@ export interface Trade {
 
 // a trade without the people: for the sender of the order and for everybody
 // who watches the book
-export type PublicTrade = Pick<Trade, 'id' | 'instrument' | 'price' | 'quantity' | 'executedAt'>;
+export type PublicTrade = Pick<
+  Trade,
+  'id' | 'instrument' | 'price' | 'quantity' | 'executedAt'
+> & {
+  seq: number; // 1, 2, 3... inside one instrument, given when the trade is saved
+};
 
 export interface BookSnapshot {
   bids: Order[]; // sorted: price goes down, with the same price the older first

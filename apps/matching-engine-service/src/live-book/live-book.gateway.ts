@@ -108,9 +108,16 @@ export class LiveBookGateway implements OnGatewayConnection, OnModuleInit, OnMod
     // any instance can read the history, no ownership needed.
     // Only these columns: who bought and sold stays private
     const recent = await this.trades.find({
-      select: { id: true, instrument: true, price: true, quantity: true, executedAt: true },
+      select: {
+        id: true,
+        instrument: true,
+        seq: true,
+        price: true,
+        quantity: true,
+        executedAt: true,
+      },
       where: { instrument },
-      order: { executedAt: 'DESC' },
+      order: { seq: 'DESC' },
       take: RECENT_TRADES,
     });
     client.emit('trades', recent);

@@ -26,8 +26,8 @@ function newOwner(open: Order[], epoch: number) {
         taken = true;
         await takeover(epoch);
       },
-      write: (_: string, work: (orders: unknown, trades: unknown) => unknown) =>
-        work(repo, { insert: jest.fn() }),
+      write: (_: string, work: (...args: unknown[]) => unknown) =>
+        work(repo, { insert: jest.fn() }, async () => 1),
     } as unknown as InstrumentOwnershipService,
   );
   return { service, book, saved };

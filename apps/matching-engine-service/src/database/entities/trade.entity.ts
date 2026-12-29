@@ -1,9 +1,10 @@
-import { Column, Entity, Index, PrimaryColumn } from 'typeorm';
+import { Column, Entity, Index, PrimaryColumn, Unique } from 'typeorm';
 import { Trade } from '../../order-book/order-book.types';
 
 // one row per deal; written together with the orders it changed
 @Entity('trades')
-@Index(['instrument', 'executedAt']) // the list of recent trades
+// two trades can never get one number; also finds the recent trades
+@Unique('UQ_trades_instrument_seq', ['instrument', 'seq'])
 export class TradeRecord implements Trade {
   // made by the matcher, settlement uses it to never pay twice
   @PrimaryColumn('uuid')
@@ -11,6 +12,10 @@ export class TradeRecord implements Trade {
 
   @Column()
   instrument: string;
+
+  // 1, 2, 3... in the order the trades of this instrument were made
+  @Column({ type: 'int' })
+  seq: number;
 
   @Column()
   buyOrderId: string;

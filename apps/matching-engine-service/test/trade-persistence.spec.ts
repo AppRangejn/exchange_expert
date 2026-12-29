@@ -23,7 +23,8 @@ function createService() {
     { publish: jest.fn(), publishTrades: jest.fn() } as unknown as BookFeedService,
     {
       claim: async () => undefined,
-      write: (_: string, work: (o: unknown, t: unknown) => unknown) => work(orders, trades),
+      write: (_: string, work: (...args: unknown[]) => unknown) =>
+        work(orders, trades, async () => 1),
     } as unknown as InstrumentOwnershipService,
   );
   return { service, saved, trades, orderBook };
@@ -64,6 +65,7 @@ describe('trades are saved', () => {
       'instrument',
       'price',
       'quantity',
+      'seq',
     ]);
   });
 

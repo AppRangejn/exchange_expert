@@ -153,7 +153,7 @@ export class OrdersService {
 
     // save the new order, every order it matched and the trades in one
     // transaction, which fails if another instance has taken the instrument
-    await this.ownership.write(dto.instrument, async (orders, trades) => {
+    const saved = await this.ownership.write(dto.instrument, async (orders, trades, numberTrades) => {
       await orders.save(
         orders.create([
           {
@@ -164,13 +164,17 @@ export class OrdersService {
           ...result.updatedResting,
         ]),
       );
+      if (result.trades.length === 0) return [];
+      // the matcher made them in the right order, the numbers keep it
+      const first = await numberTrades(result.trades.length);
       // insert (not save): a repeated trade id must fail, not overwrite
       // in parts, but in the same transaction: all of them or none
       const traceId = currentTraceId();
-      const rows = result.trades.map((trade) => ({ ...trade, traceId }));
+      const rows = result.trades.map((trade, i) => ({ ...trade, seq: first + i, traceId }));
       for (let from = 0; from < rows.length; from += INSERT_BATCH) {
         await trades.insert(rows.slice(from, from + INSERT_BATCH));
       }
+      return rows;
     });
 
     // update the book
@@ -185,9 +189,10 @@ export class OrdersService {
 
     // the saved trades are sent to the queue by TradePublisherService
     // neither the client nor the public feed learns who traded
-    const trades = result.trades.map(({ id, instrument, price, quantity, executedAt }) => ({
+    const trades = saved.map(({ id, instrument, seq, price, quantity, executedAt }) => ({
       id,
       instrument,
+      seq,
       price,
       quantity,
       executedAt,

@@ -8,7 +8,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  */
 export class InitialTables1798540000000 implements MigrationInterface {
   async up(db: QueryRunner): Promise<void> {
-    await db.query('create extension if not exists "uuid-ossp"');
+    // shared by the whole database, so not in the schema of one user of it
+    await db.query('create extension if not exists "uuid-ossp" schema public');
     await db.query(`
       create table if not exists wallets (
         "userId" varchar not null,

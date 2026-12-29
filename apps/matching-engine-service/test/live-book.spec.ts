@@ -33,8 +33,8 @@ function createService() {
     fakeFeed as unknown as BookFeedService,
     {
       claim: async () => undefined,
-      write: (_: string, work: (orders: unknown, trades: unknown) => unknown) =>
-        work(fakeRepo, { insert: jest.fn() }),
+      write: (_: string, work: (...args: unknown[]) => unknown) =>
+        work(fakeRepo, { insert: jest.fn() }, async () => 1),
     } as unknown as InstrumentOwnershipService,
   );
   return { service, orderBook, sent, rows };

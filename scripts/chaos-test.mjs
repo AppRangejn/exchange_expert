@@ -168,6 +168,12 @@ const settled = count('settled_trades');
 check('every trade is settled exactly once',
   settled === trades.length ? [] : [`${trades.length} trades, ${settled} settled`]);
 
+// numbers go 1, 2, 3... in the queue; a repeat after a crash is allowed
+const queue = compose('exec', '-T', 'redis', 'redis-cli', '--raw', 'xrange', `trades:${INSTRUMENT}`, '-', '+');
+const numbers = [...new Set([...queue.matchAll(/"seq":(\d+)/g)].map(([, seq]) => Number(seq)))];
+check('trades are in the queue in the order they were made, with no gaps',
+  numbers.length === trades.length && numbers.every((seq, i) => seq === i + 1) ? [] : [`${numbers.length} numbers for ${trades.length} trades`]);
+
 const expected = new Map();
 for (const t of trades) {
   expected.set(t.buyerId, (expected.get(t.buyerId) ?? 0n) + units(t.quantity, 10));

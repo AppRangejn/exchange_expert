@@ -1,4 +1,4 @@
-import { IsISO8601, IsOptional, IsUUID, Matches } from 'class-validator';
+import { IsInt, IsISO8601, IsOptional, IsUUID, Matches, Min } from 'class-validator';
 
 const POSITIVE_DECIMAL = /^(?=.*[1-9])\d{1,10}(\.\d{1,8})?$/;
 
@@ -9,6 +9,12 @@ export class SettleTradeDto {
 
   @Matches(/^[A-Z0-9]{1,12}$/)
   instrument: string;
+
+  // number of the trade inside its instrument; older events do not have it
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  seq?: number;
 
   @IsUUID()
   buyOrderId: string;

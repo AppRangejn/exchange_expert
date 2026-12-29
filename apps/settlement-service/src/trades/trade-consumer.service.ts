@@ -31,6 +31,8 @@ export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
   private running: Promise<unknown> | null = null;
   private stopping = false;
+  // number of the last trade per instrument, unknown after a restart
+  private readonly lastSeqs = new Map<string, number>();
 
   constructor(private readonly trades: TradesService) {}
 
@@ -102,7 +104,9 @@ export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
       await this.redis.xadd(DEAD_STREAM, '*', 'stream', stream, 'trade', payload ?? '');
     } else {
       try {
-        if (await this.trades.settle(trade)) {
+        const isNew = await this.trades.settle(trade);
+        this.checkOrder(trade, isNew);
+        if (isNew) {
           count('trades_settled_total');
           this.logger.log({
             message: 'trade settled',
@@ -132,6 +136,18 @@ export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
     }
     await this.redis.xack(stream, GROUP, id);
     return true;
+  }
+
+  // The numbers must go 1, 2, 3... A gap means that a trade was lost on the way
+  // or overtaken. Only reported: the balances do not depend on the order, and
+  // reconciliation finds a lost trade
+  private checkOrder({ instrument, seq, traceId, tradeId }: SettleTradeDto, isNew: boolean): void {
+    if (seq === undefined) return;
+    const last = this.lastSeqs.get(instrument);
+    this.lastSeqs.set(instrument, Math.max(seq, last ?? 0));
+    if (!isNew || last === undefined || seq === last + 1) return;
+    count('trades_out_of_order_total');
+    this.logger.warn({ message: 'trade out of order', instrument, seq, last, traceId, tradeId });
   }
 
   // only "look again", no amounts; a lost signal must not repeat the trade

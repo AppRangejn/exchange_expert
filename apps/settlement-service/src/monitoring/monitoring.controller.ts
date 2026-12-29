@@ -9,6 +9,7 @@ const COUNTERS = [
   'trades_repeated_total',
   'trades_retried_total',
   'trades_bad_total',
+  'trades_out_of_order_total',
 ];
 
 // the check reads the whole history, so it must not run for every request

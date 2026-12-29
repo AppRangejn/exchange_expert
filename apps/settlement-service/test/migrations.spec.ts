@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { DataSource, DataSourceOptions } from 'typeorm';
 import { databaseOptions } from '../src/database/database.config';
+import { InitialTables1798540000000 } from '../src/database/migrations/1798540000000-initial-tables';
 import { connectAndMigrate } from '../src/database/run-migrations';
 
 // needs real Postgres: docker compose up -d exchange-db
@@ -61,8 +62,12 @@ describe('migrations', () => {
   });
 
   it('keep the data of a database made before migrations', async () => {
-    const old = await new DataSource({ ...options, migrations: [], synchronize: true }).initialize();
+    const old = await connectAndMigrate({
+      ...options,
+      migrations: [InitialTables1798540000000],
+    } as DataSourceOptions);
     opened.push(old);
+    await old.query('drop table settlement_migrations'); // nobody kept a list then
     await old.query(`insert into wallets values ('alice', '$CASH', 100.5)`);
 
     const dataSource = await migrate();

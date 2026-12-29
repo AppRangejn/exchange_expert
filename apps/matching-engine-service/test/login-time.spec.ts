@@ -1,8 +1,6 @@
-import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
-import { Repository } from 'typeorm';
 import { AuthService } from '../src/auth/auth.service';
-import { User } from '../src/database/entities/user.entity';
+import { AuthDatabase, authDatabase } from './setup/auth-database';
 
 // the real bcrypt, only the calls are watched
 jest.mock('bcrypt', () => {
@@ -13,22 +11,15 @@ jest.mock('bcrypt', () => {
 const PASSWORD = 'password123';
 
 describe('login with a wrong password', () => {
+  let database: AuthDatabase;
   let auth: AuthService;
 
   beforeAll(async () => {
-    process.env.JWT_ACCESS_SECRET = 'test-access';
-    process.env.JWT_REFRESH_SECRET = 'test-refresh';
-    const saved: User[] = [];
-    const users = {
-      create: (data: Partial<User>) => ({ ...data }),
-      insert: async (user: User) => saved.push(user),
-      save: async (user: User) => user,
-      findOne: async ({ where }: { where: { email: string } }) =>
-        saved.find(({ email }) => email === where.email) ?? null,
-    };
-    auth = new AuthService(users as unknown as Repository<User>, new JwtService());
+    database = await authDatabase();
+    auth = database.auth;
     await auth.register({ email: 'alice@example.com', password: PASSWORD });
   });
+  afterAll(() => database.close());
   beforeEach(() => jest.mocked(bcrypt.compare).mockClear());
 
   // Counted, not timed: a clock would make the test depend on the computer. The

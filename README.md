@@ -214,7 +214,13 @@ owner, the queue gets only finished trades.
 
 ## Security and monitoring
 
-- Access token lives 15 minutes, refresh token 7 days.
+- Access token lives 15 minutes, refresh token 7 days and works once.
+- Every login has its own row in `sessions`, so devices don't log each other out.
+  Every request checks that the session still exists, so after a logout its access
+  token stops at once. If a used refresh token comes again after more than 10
+  seconds, somebody has a copy, and the session is closed.
+- Once an hour expired sessions are deleted, and only the 20 used last are kept for
+  one user.
 - You can cancel only your own orders and see only your own wallet.
 - Input is checked everywhere: price from 0.01 to 1,000,000,000, quantity up to
   10,000,000.
@@ -282,6 +288,8 @@ These were found later, while testing the changes.
 | 38 | If the engine died after saving a trade but before announcing it, people who watched the book never saw the trade | The server finds missed trades by their numbers and sends them | `trade-tape.spec.ts` |
 | 39 | Passwords could be guessed without a limit, about 60 per second. Anybody could also create any number of accounts | Limits for wrong passwords and new accounts, shared by both engines | `auth-limit.spec.ts` |
 | 40 | Login answered in 4 ms for an unknown email and in 62 ms for a registered one, so the time showed who has an account | The password is compared in both cases | `login-time.spec.ts` |
+| 41 | A login on a phone ended the session on a computer: a user had only one place for a refresh token | Table `sessions`, one row for every login | `sessions.spec.ts` |
+| 42 | After a logout the access token worked for up to 15 minutes, also for new orders | Every request checks the session | `sessions.spec.ts` |
 
 ### How to reproduce
 

@@ -10,7 +10,4 @@ export class User {
 
   @Column()
   passwordHash: string;
-
-  @Column({ type: 'varchar', nullable: true })
-  refreshTokenHash: string | null;
 }

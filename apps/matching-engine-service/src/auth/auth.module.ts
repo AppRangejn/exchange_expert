@@ -5,17 +5,19 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthLimitService } from './auth-limit.service';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
+import { SessionsService } from './sessions.service';
+import { Session } from '../database/entities/session.entity';
 import { User } from '../database/entities/user.entity';
 import { JwtStrategy } from './strategies/jwt.strategy';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User]),
+    TypeOrmModule.forFeature([User, Session]),
     PassportModule,
     JwtModule.register({}),
   ],
   controllers: [AuthController],
-  providers: [AuthService, AuthLimitService, JwtStrategy],
+  providers: [AuthService, AuthLimitService, SessionsService, JwtStrategy],
   exports: [JwtStrategy, PassportModule],
 })
 export class AuthModule {}

@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { DataSource, DataSourceOptions } from 'typeorm';
 import { databaseOptions } from '../src/database/database.config';
 import { InitialTables1798540000000 } from '../src/database/migrations/1798540000000-initial-tables';
+import { TradeSequence1798550000000 } from '../src/database/migrations/1798550000000-trade-sequence';
 import { connectAndMigrate } from '../src/database/run-migrations';
 
 // needs real Postgres: docker compose up -d exchange-db
@@ -102,5 +103,32 @@ describe('migrations', () => {
       { instrument: 'TSLA', lastTrade: 1 },
     ]);
     expect(await missing(dataSource)).toEqual([]);
+  });
+
+  it('keep users logged in when the sessions get their own table', async () => {
+    const old = await connectAndMigrate({
+      ...options,
+      migrations: [InitialTables1798540000000, TradeSequence1798550000000],
+    } as DataSourceOptions);
+    opened.push(old);
+    await old.query(`insert into users (email, "passwordHash", "refreshTokenHash") values
+      ('alice@example.com', 'hash', 'token-of-alice'), ('bob@example.com', 'hash', null)`);
+
+    const dataSource = await migrate();
+    const sessions = () =>
+      dataSource.query(`select email, s."refreshTokenHash" as token, "expiresAt" > now() as active
+        from sessions s join users u on u.id = "userId"`);
+    expect(await sessions()).toEqual([
+      { email: 'alice@example.com', token: 'token-of-alice', active: true },
+    ]);
+
+    // and back
+    await dataSource.undoLastMigration();
+    expect(
+      await dataSource.query('select email, "refreshTokenHash" as token from users order by 1'),
+    ).toEqual([
+      { email: 'alice@example.com', token: 'token-of-alice' },
+      { email: 'bob@example.com', token: null },
+    ]);
   });
 });

@@ -7,12 +7,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
-import { createHash, randomUUID } from 'crypto';
+import { randomUUID } from 'crypto';
 import { User } from '../database/entities/user.entity';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { JwtPayload } from './strategies/jwt.strategy';
 import { accessSecret, refreshSecret } from './jwt-secrets';
+import { SESSION_SECONDS, SessionsService } from './sessions.service';
 
 interface TokenPair {
   accessToken: string;
@@ -29,16 +30,12 @@ const BCRYPT_ROUNDS = 10;
 // a quick answer would show that nobody has registered this email
 const NOBODYS_HASH = bcrypt.hashSync(randomUUID(), BCRYPT_ROUNDS);
 
-// not bcrypt: it reads only the first 72 bytes, which are the same in every
-// token of one user, so an old token would pass. A token is long and random
-// enough for a fast hash
-const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
-
 @Injectable()
 export class AuthService {
   constructor(
     @InjectRepository(User) private readonly users: Repository<User>,
     private readonly jwt: JwtService,
+    private readonly sessions: SessionsService,
   ) {
     refreshSecret(); // fail at startup, not at the first login
   }
@@ -49,11 +46,15 @@ export class AuthService {
       email: dto.email,
       passwordHash: await bcrypt.hash(dto.password, BCRYPT_ROUNDS),
     });
-    const tokens = this.signTokens(user);
-    user.refreshTokenHash = hashToken(tokens.refreshToken);
+    const sessionId = randomUUID();
+    const tokens = this.signTokens(user, sessionId);
     try {
-      // one statement; the unique index decides who got the email first
-      await this.users.insert(user);
+      // both or nothing: without the session the user would see an error, and
+      // "already registered" on the next try
+      await this.users.manager.transaction(async (db) => {
+        await db.insert(User, user); // the unique index decides who got the email first
+        await this.sessions.open(sessionId, user.id, tokens.refreshToken, db);
+      });
     } catch (err) {
       if (
         err instanceof QueryFailedError &&
@@ -73,37 +74,41 @@ export class AuthService {
     if (!user || !valid) {
       throw new UnauthorizedException('Невірний email або пароль');
     }
-    return this.issueTokens(user);
+    const sessionId = randomUUID();
+    const tokens = this.signTokens(user, sessionId);
+    await this.sessions.open(sessionId, user.id, tokens.refreshToken);
+    return tokens;
   }
 
   // one refresh token works once: it is exchanged for a new pair
   async refresh(token: string): Promise<TokenPair> {
-    const userId = this.verifyRefresh(token);
-    const user = await this.users.findOne({ where: { id: userId } });
+    const { sub, sid } = this.verifyRefresh(token);
+    const session = await this.sessions.find(sub, token);
+    if (!session) {
+      // signed by us, but not the current one: closed or used before
+      if (sid) await this.sessions.closeStolen(sid, sub);
+      throw this.invalidRefresh();
+    }
+    const user = await this.users.findOne({ where: { id: sub } });
     if (!user) throw this.invalidRefresh();
 
-    const tokens = this.signTokens(user);
-    // compare and replace in one statement: of two parallel calls only one wins
-    const result = await this.users.update(
-      { id: user.id, refreshTokenHash: hashToken(token) },
-      { refreshTokenHash: hashToken(tokens.refreshToken) },
-    );
-    if (result.affected !== 1) throw this.invalidRefresh();
+    const tokens = this.signTokens(user, session.id);
+    if (!(await this.sessions.renew(session.id, token, tokens.refreshToken))) {
+      throw this.invalidRefresh();
+    }
     return tokens;
   }
 
-  // forgets the token; an old one does not end a newer session
+  // ends only the session of this token, other devices stay logged in
   async logout(token: string): Promise<void> {
-    const userId = this.verifyRefresh(token);
-    await this.users.update(
-      { id: userId, refreshTokenHash: hashToken(token) },
-      { refreshTokenHash: null },
-    );
+    const { sub, sid } = this.verifyRefresh(token);
+    const id = sid ?? (await this.sessions.find(sub, token))?.id;
+    if (id) await this.sessions.close(id, sub);
   }
 
-  private verifyRefresh(token: string): string {
+  private verifyRefresh(token: string): JwtPayload {
     try {
-      return this.jwt.verify<JwtPayload>(token, { secret: refreshSecret() }).sub;
+      return this.jwt.verify<JwtPayload>(token, { secret: refreshSecret() });
     } catch {
       throw this.invalidRefresh();
     }
@@ -113,8 +118,8 @@ export class AuthService {
     return new UnauthorizedException('Увійдіть знову');
   }
 
-  private signTokens(user: User): TokenPair {
-    const payload = { sub: user.id, email: user.email };
+  private signTokens(user: User, sessionId: string): TokenPair {
+    const payload: JwtPayload = { sub: user.id, email: user.email, sid: sessionId };
     const accessToken = this.jwt.sign(payload, {
       secret: accessSecret(),
       expiresIn: '15m',
@@ -122,16 +127,9 @@ export class AuthService {
     // jwtid: two tokens made in the same second must still differ
     const refreshToken = this.jwt.sign(payload, {
       secret: refreshSecret(),
-      expiresIn: '7d',
+      expiresIn: SESSION_SECONDS,
       jwtid: randomUUID(),
     });
     return { accessToken, refreshToken };
-  }
-
-  private async issueTokens(user: User): Promise<TokenPair> {
-    const tokens = this.signTokens(user);
-    user.refreshTokenHash = hashToken(tokens.refreshToken);
-    await this.users.save(user);
-    return tokens;
   }
 }

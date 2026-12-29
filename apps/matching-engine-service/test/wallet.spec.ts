@@ -3,12 +3,13 @@ import { BookFeedService } from '../src/live-book/book-feed.service';
 import { WalletTicketService } from '../src/wallet/wallet-ticket.service';
 import { WalletController } from '../src/wallet/wallet.controller';
 import { WalletGateway } from '../src/wallet/wallet.gateway';
+import { WalletService } from '../src/wallet/wallet.service';
 
 // needs a real Redis
 describe('wallet', () => {
   const tickets = new WalletTicketService();
   const gateway = new WalletGateway(tickets, {} as unknown as BookFeedService);
-  const controller = new WalletController(tickets);
+  const controller = new WalletController(new WalletService(), tickets);
   const alice = { user: { userId: 'alice' } };
   const client = () => ({ join: jest.fn() }) as unknown as Socket;
   const realFetch = global.fetch;

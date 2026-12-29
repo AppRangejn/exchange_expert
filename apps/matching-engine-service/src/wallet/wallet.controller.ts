@@ -1,20 +1,8 @@
-import {
-  Controller,
-  Get,
-  HttpCode,
-  Post,
-  Request,
-  ServiceUnavailableException,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Get, HttpCode, Post, Request, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { WalletTicketService } from './wallet-ticket.service';
-
-export interface Balance {
-  asset: string; // "$CASH" is money
-  balance: string;
-}
+import { Balance, WalletService } from './wallet.service';
 
 interface AuthenticatedRequest {
   user: { userId: string };
@@ -27,25 +15,17 @@ interface AuthenticatedRequest {
 @Controller('wallet')
 @UseGuards(JwtAuthGuard)
 export class WalletController {
-  constructor(private readonly tickets: WalletTicketService) {}
+  constructor(
+    private readonly wallet: WalletService,
+    private readonly tickets: WalletTicketService,
+  ) {}
 
   @ApiOperation({ summary: 'My money and instruments' })
   @ApiResponse({ status: 200, description: 'List of asset and balance, "$CASH" is money' })
   @ApiResponse({ status: 503, description: 'Settlement is not reachable' })
   @Get()
-  async balances(@Request() req: AuthenticatedRequest): Promise<Balance[]> {
-    const url = process.env.SETTLEMENT_URL ?? 'http://localhost:3002';
-    try {
-      const res = await fetch(`${url}/wallets/${req.user.userId}`, {
-        headers: { 'x-wallet-secret': process.env.WALLET_SECRET ?? '' },
-        signal: AbortSignal.timeout(3000),
-      });
-      // every failure is 503: a 401 here would look like an expired login
-      if (!res.ok) throw new Error(`settlement answered ${res.status}`);
-      return (await res.json()) as Balance[];
-    } catch {
-      throw new ServiceUnavailableException('Гаманець зараз недоступний');
-    }
+  balances(@Request() req: AuthenticatedRequest): Promise<Balance[]> {
+    return this.wallet.balances(req.user.userId);
   }
 
   @ApiOperation({ summary: 'One-time ticket for "watch-wallet" over socket.io' })

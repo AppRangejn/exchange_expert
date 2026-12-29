@@ -1,5 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { AuthController } from '../src/auth/auth.controller';
+import { AuthLimitService } from '../src/auth/auth-limit.service';
 import { AuthService } from '../src/auth/auth.service';
 import { OrderRateLimitGuard } from '../src/orders/order-rate-limit.guard';
 import { OrdersController } from '../src/orders/orders.controller';
@@ -13,6 +14,7 @@ describe('API description', () => {
       controllers: [AuthController, OrdersController],
       providers: [
         { provide: AuthService, useValue: {} },
+        { provide: AuthLimitService, useValue: {} },
         { provide: OrdersService, useValue: {} },
       ],
     })

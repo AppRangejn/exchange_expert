@@ -3,6 +3,7 @@ services:
   matching-engine-service:
     environment: &chaos-limits
       ORDER_RATE_LIMIT: 1000
+      REGISTRATIONS_PER_ADDRESS: '1000' # 4 new users in every run
       MAX_OPEN_ORDERS: 100000
 
   matching-engine-2:

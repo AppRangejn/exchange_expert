@@ -65,7 +65,7 @@ services:
     ports:
       - '127.0.0.1:3011:3001'
 
-  # nginx: one address for both engines
+  # nginx: the only entrance to the website and to both engines
   gateway:
     logging: *logging
     image: nginx:1.28-alpine
@@ -76,7 +76,9 @@ services:
       - matching-engine-service
       - matching-engine-2
     ports:
+      - '3000:3000'
       - '3001:3001'
+      # 3003 is only for the website, see nginx.conf. Never publish it
 
   settlement-service:
     logging: *logging
@@ -104,11 +106,9 @@ services:
       - path: ./apps/frontend/.env
         required: false
     environment:
-      MATCHING_ENGINE_URL: http://gateway:3001
+      MATCHING_ENGINE_URL: http://gateway:3003
     depends_on:
       - gateway
-    ports:
-      - '3000:3000'
 
 volumes:
   exchange-db-data:

@@ -7,9 +7,12 @@ import { clearSession, refreshTokenOf, setSession } from '@/lib/server/session-c
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const mode = body?.mode === 'register' ? 'register' : 'login';
+  // nginx writes the address of the browser here, the engine counts attempts by it
+  const address = req.headers.get('x-forwarded-for');
   try {
     const tokens = await engineFetch(`/auth/${mode}`, {
       method: 'POST',
+      headers: address ? { 'X-Forwarded-For': address } : {},
       body: JSON.stringify({ email: body?.email, password: body?.password }),
     });
     const res = NextResponse.json({ ok: true });

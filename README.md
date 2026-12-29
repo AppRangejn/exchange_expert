@@ -9,7 +9,7 @@ between the two wallets.
 | Matching engine, 2 instances (NestJS): login, orders, order book, WebSocket | `apps/matching-engine-service` |
 | Settlement (NestJS): wallets, ledger, reconciliation | `apps/settlement-service` |
 | Website (Next.js) | `apps/frontend` |
-| nginx: one address for both engines | `apps/gateway` |
+| nginx: the entrance to the website and to both engines | `apps/gateway` |
 | PostgreSQL and Redis | `docker-compose.yml` |
 
 ## How to run
@@ -44,10 +44,32 @@ Compose 2.24 or newer for this.
 - `WALLET_SECRET` must be the same in the engine and in settlement.
 - `FORWARD_SECRET` (the engines use it to talk to each other) can stay empty,
   then a random one is made and shared through Redis.
+- `LOGIN_ATTEMPTS`, `LOGIN_ATTEMPTS_PER_ACCOUNT`, `LOGIN_ATTEMPTS_PER_ADDRESS` and
+  `REGISTRATIONS_PER_ADDRESS` are described in "Login attempts".
 - To open the website from another computer, set `NEXT_PUBLIC_WS_URL` before the
   build, for example `ws://192.168.1.10:3001`.
 
 The secrets in the example files are only for a local run.
+
+### Login attempts
+
+| What is counted | Limit |
+|---|---|
+| Wrong passwords for one email from one address | 5 in 15 minutes |
+| Wrong passwords for one email from all addresses | 30 in an hour |
+| Wrong passwords from one address for all emails | 30 in 15 minutes |
+| New accounts from one address | 20 in an hour |
+
+Above the limit the answer is 429 with `Retry-After`, also for the right password.
+The counters are in Redis, so both engines share them. An attempt is counted
+before the password is checked, so requests sent at the same moment don't get
+around the limit.
+
+nginx writes the address of the user into `X-Forwarded-For` and replaces a made-up
+one. The website passes it to the engine through port 3003 of nginx, which is open
+only inside Docker. Don't publish the ports of the website or of an engine
+directly: then a private address could make the header up. Docker Desktop hides
+the real addresses, so on a Mac all users look like one address.
 
 ### Database tables
 
@@ -258,6 +280,7 @@ These were found later, while testing the changes.
 | 36 | TypeORM changed the tables itself (`synchronize`). A changed column type or an older version of the code deleted the data of the column | Migrations | `migrations.spec.ts` |
 | 37 | Trades of one order had the same time, so they came to the queue in a random order | Every trade has a number inside its instrument | `trade-order.spec.ts`, chaos test |
 | 38 | If the engine died after saving a trade but before announcing it, people who watched the book never saw the trade | The server finds missed trades by their numbers and sends them | `trade-tape.spec.ts` |
+| 39 | Passwords could be guessed without a limit, about 60 per second. Anybody could also create any number of accounts | Limits for wrong passwords and new accounts, shared by both engines | `auth-limit.spec.ts` |
 
 ### How to reproduce
 
@@ -297,7 +320,7 @@ Where the table names a test, the test repeats the problem. The rest is here.
 
 ## Chaos test
 
-The normal limits (10 orders per second, 100 waiting orders) would stop the test,
+The normal limits (orders per second, waiting orders, new accounts) would stop the test,
 so it needs its own compose file:
 
 ```bash
@@ -364,10 +387,11 @@ reconciliation answered `ok`.
 - Big books are slow: about 8 ms for an order with 1,000 orders in the book, about
   60 ms with 50,000. The whole book is copied and sorted every time.
 - Not ready for the open internet: `/status`, `/metrics` and reconciliation need no
-  login, CORS is open, login attempts are not limited, Redis has no password (its
-  port is open only to the same computer), and up to 20 orders can pass on the
-  border of two seconds.
+  login, CORS is open, Redis has no password (its port is open only to the same
+  computer), and up to 20 orders can pass on the border of two seconds.
 - The website is on Next.js 14, which no longer gets security fixes. Image
   optimization, the part with the critical ones, is switched off, but Next.js
   should be updated.
+- Somebody can keep a user from logging in with 30 wrong passwords an hour from
+  several addresses. A second factor would fix it.
 - A broken network between the two engines was not tested.

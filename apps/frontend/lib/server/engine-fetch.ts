@@ -5,6 +5,7 @@ export class EngineError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly retryAfter: string | null = null, // seconds, comes with 429
   ) {
     super(message);
   }
@@ -56,7 +57,7 @@ export async function engineFetch(path: string, init?: RequestInit) {
   if (!res.ok) {
     // the engine sends a text or a list of texts (validation)
     const message = ([] as string[]).concat(body?.message ?? 'Помилка сервера').join(', ');
-    throw new EngineError(res.status, message);
+    throw new EngineError(res.status, message, res.headers.get('retry-after'));
   }
   return body;
 }

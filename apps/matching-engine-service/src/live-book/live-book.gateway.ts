@@ -12,7 +12,7 @@ import { diffBooks } from './book-delta';
 import { SubscribeLimit } from './subscribe-limit';
 import { BookFeedService } from './book-feed.service';
 import { BookDepth } from '../order-book/order-book.types';
-import { INSTRUMENT_PATTERN } from '../orders/dto/submit-order.dto';
+import { INSTRUMENT_PATTERN } from '../order-book/instrument';
 import { TradeRecord } from '../database/entities/trade.entity';
 import { OrdersService } from '../orders/orders.service';
 import { WEBSOCKET_OPTIONS } from '../config/websocket-options';

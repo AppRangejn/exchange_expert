@@ -21,8 +21,9 @@ import {
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OrdersService } from './orders.service';
 import { OrderRateLimitGuard } from './order-rate-limit.guard';
-import { INSTRUMENT_PATTERN, SubmitOrderDto } from './dto/submit-order.dto';
+import { SubmitOrderDto } from './dto/submit-order.dto';
 import { IncomingRequest, runOnOwner } from '../forwarding/owner-forwarder';
+import { INSTRUMENT_PATTERN } from '../order-book/instrument';
 
 interface AuthenticatedRequest extends IncomingRequest {
   user: { userId: string; email: string };

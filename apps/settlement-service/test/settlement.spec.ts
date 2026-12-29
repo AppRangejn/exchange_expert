@@ -6,12 +6,8 @@ import { LedgerEntry } from '../src/trades/entities/ledger-entry.entity';
 import { SettledTrade } from '../src/trades/entities/settled-trade.entity';
 import { Wallet } from '../src/trades/entities/wallet.entity';
 import { ReconciliationService } from '../src/reconciliation/reconciliation.service';
-import {
-  DEAD_STREAM,
-  TRADE_INSTRUMENTS,
-  TradeConsumerService,
-  tradeStream,
-} from '../src/trades/trade-consumer.service';
+import { DEAD_STREAM, TRADE_INSTRUMENTS, tradeStream } from '../src/trades/queue-names';
+import { TradeConsumerService } from '../src/trades/trade-consumer.service';
 import { TradesService } from '../src/trades/trades.service';
 import { WalletsController } from '../src/wallets/wallets.controller';
 

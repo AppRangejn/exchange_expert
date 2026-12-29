@@ -1,20 +1,20 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import Redis from 'ioredis';
 import { count } from '../monitoring/metrics';
-import { logConnection } from '../logging/redis-log';
+import { createRedis } from '../redis/create-redis';
+import { logConnection } from '../redis/redis-log';
 import { SettleTradeDto } from './dto/settle-trade.dto';
+import {
+  DEAD_STREAM,
+  GROUP,
+  TRADE_INSTRUMENTS,
+  WALLET_CHANNEL,
+  tradeStream,
+} from './queue-names';
+import { readQueue } from './read-queue';
 import { TradesService } from './trades.service';
 
-// the same names as in matching-engine-service (trade-publisher.service.ts)
-export const TRADE_INSTRUMENTS = 'trade-instruments';
-export const tradeStream = (instrument: string) => `trades:${instrument}`;
-
-export const GROUP = 'settlement';
-export const DEAD_STREAM = 'trades-dead'; // messages we cannot understand
-// tells the engines whose balance changed (book-feed.service.ts listens)
-export const WALLET_CHANNEL = 'wallet-feed';
 const CONSUMER = 'settlement-1'; // fixed: after a restart we get our unfinished messages
 const EVERY_MS = 500;
 const BATCH_SIZE = 100;
@@ -28,11 +28,7 @@ type StreamReply = [stream: string, entries: [id: string, fields: string[]][]][]
 @Injectable()
 export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(TradeConsumerService.name);
-  private readonly redis = new Redis({
-    host: process.env.REDIS_HOST ?? 'localhost',
-    port: Number(process.env.REDIS_PORT ?? 6379),
-    maxRetriesPerRequest: 1,
-  });
+  private readonly redis = createRedis();
   private timer?: NodeJS.Timeout;
   private running: Promise<unknown> | null = null;
   private stopping = false;
@@ -76,25 +72,7 @@ export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
   async queueState(): Promise<{ notProcessed: number; dead: number } | null> {
     // asked at once: a command would wait for the connection for many seconds
     if (this.redis.status !== 'ready') return null;
-    return this.readQueue().catch(() => null);
-  }
-
-  private async readQueue(): Promise<{ notProcessed: number; dead: number }> {
-    let notProcessed = 0;
-    for (const instrument of await this.redis.smembers(TRADE_INSTRUMENTS)) {
-      // every group comes as a flat list: [name, value, name, value, ...]
-      const groups = (await this.redis
-        .xinfo('GROUPS', tradeStream(instrument))
-        .catch(() => [])) as (string | number)[][];
-      for (const group of groups) {
-        const value = (key: string) => Number(group[group.indexOf(key) + 1] ?? 0);
-        // pending: read but not finished; lag: not read yet
-        if (group.includes(GROUP)) notProcessed += value('pending') + value('lag');
-      }
-      // no group yet means nothing was read from this stream
-      if (groups.length === 0) notProcessed += await this.redis.xlen(tradeStream(instrument));
-    }
-    return { notProcessed, dead: await this.redis.xlen(DEAD_STREAM) };
+    return readQueue(this.redis).catch(() => null);
   }
 
   private async consumeStream(stream: string): Promise<boolean> {

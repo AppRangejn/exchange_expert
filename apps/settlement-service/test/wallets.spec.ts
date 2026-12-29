@@ -1,7 +1,8 @@
 import { ExecutionContext } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import Redis from 'ioredis';
-import { TradeConsumerService, TRADE_INSTRUMENTS, WALLET_CHANNEL, tradeStream } from '../src/trades/trade-consumer.service';
+import { TRADE_INSTRUMENTS, WALLET_CHANNEL, tradeStream } from '../src/trades/queue-names';
+import { TradeConsumerService } from '../src/trades/trade-consumer.service';
 import { TradesService } from '../src/trades/trades.service';
 import { InternalSecretGuard, SECRET_HEADER } from '../src/wallets/internal-secret.guard';
 

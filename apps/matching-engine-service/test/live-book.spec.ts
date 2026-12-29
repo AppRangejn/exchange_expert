@@ -1,9 +1,9 @@
 import { Repository } from 'typeorm';
 import { Order } from '../src/database/entities/order.entity';
 import { InstrumentOwnershipService } from '../src/locks/instrument-ownership.service';
-import { BookFeedService } from '../src/orders/book-feed.service';
-import { OrderBookService } from '../src/orders/order-book.service';
-import { BookDepth } from '../src/orders/order-book.types';
+import { BookFeedService } from '../src/live-book/book-feed.service';
+import { OrderBookService } from '../src/order-book/order-book.service';
+import { BookDepth } from '../src/order-book/order-book.types';
 import { OrdersService } from '../src/orders/orders.service';
 
 // fake db and fake feed: the feed remembers every published book

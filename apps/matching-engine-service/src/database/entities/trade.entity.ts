@@ -1,5 +1,5 @@
 import { Column, Entity, Index, PrimaryColumn } from 'typeorm';
-import { Trade } from '../../orders/order-book.types';
+import { Trade } from '../../order-book/order-book.types';
 
 // one row per deal; written together with the orders it changed
 @Entity('trades')

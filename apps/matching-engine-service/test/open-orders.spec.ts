@@ -1,9 +1,9 @@
 import { ConflictException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { InstrumentOwnershipService } from '../src/locks/instrument-ownership.service';
-import { BookFeedService } from '../src/orders/book-feed.service';
+import { BookFeedService } from '../src/live-book/book-feed.service';
 import { Order } from '../src/database/entities/order.entity';
-import { OrderBookService } from '../src/orders/order-book.service';
+import { OrderBookService } from '../src/order-book/order-book.service';
 import { OrdersService } from '../src/orders/orders.service';
 
 function createService() {

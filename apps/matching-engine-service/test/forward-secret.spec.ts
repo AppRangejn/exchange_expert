@@ -1,8 +1,8 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import Redis from 'ioredis';
-import { ForwardSecretService } from '../src/orders/forward-secret.service';
-import { isFromOtherEngine } from '../src/orders/owner-forwarder';
+import { ForwardSecretService } from '../src/forwarding/forward-secret.service';
+import { isFromOtherEngine } from '../src/forwarding/owner-forwarder';
 
 // needs real Redis: docker compose up -d redis
 describe('the secret between engines', () => {

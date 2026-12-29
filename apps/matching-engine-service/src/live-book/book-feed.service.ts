@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
-import { BookDepth, PublicTrade } from './order-book.types';
+import { BookDepth, PublicTrade } from '../order-book/order-book.types';
 import { createRedis } from '../redis/create-redis';
 
 const CHANNEL = 'book-feed';

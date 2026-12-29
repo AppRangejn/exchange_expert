@@ -5,7 +5,7 @@ import { DataSource } from 'typeorm';
 import { InstrumentOwnershipService } from '../src/locks/instrument-ownership.service';
 import { NotOwnerException } from '../src/locks/not-owner.exception';
 import { RedisLockService } from '../src/locks/redis-lock.service';
-import { runOnOwner } from '../src/orders/owner-forwarder';
+import { runOnOwner } from '../src/forwarding/owner-forwarder';
 
 // fake redis (one shared key) and fake db (one shared epoch row)
 function createCluster() {

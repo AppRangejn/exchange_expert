@@ -1,4 +1,4 @@
-import { diffBooks } from '../src/orders/book-delta';
+import { diffBooks } from '../src/live-book/book-delta';
 
 const level = (price: string, quantity: string) => ({ price, quantity });
 

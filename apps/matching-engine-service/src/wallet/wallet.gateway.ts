@@ -1,7 +1,7 @@
 import { OnModuleInit } from '@nestjs/common';
 import { SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { BookFeedService } from '../orders/book-feed.service';
+import { BookFeedService } from '../live-book/book-feed.service';
 import { WalletTicketService } from './wallet-ticket.service';
 import { WEBSOCKET_OPTIONS } from '../websocket-options';
 

@@ -6,7 +6,7 @@ import {
   TRADE_INSTRUMENTS,
   TradePublisherService,
   tradeStream,
-} from '../src/orders/trade-publisher.service';
+} from '../src/trades/trade-publisher.service';
 
 // needs a real Redis: docker compose up -d redis
 describe('TradePublisherService', () => {

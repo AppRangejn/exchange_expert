@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from 'async_hooks';
 import { randomUUID } from 'crypto';
 import { NextFunction, Request, Response } from 'express';
 import { count } from '../monitoring/metrics';
-import { isFromOtherEngine } from '../orders/owner-forwarder';
+import { isFromOtherEngine } from '../forwarding/owner-forwarder';
 
 export const TRACE_HEADER = 'x-trace-id';
 // a client value goes into our logs, so only short simple ids are accepted

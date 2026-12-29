@@ -1,4 +1,4 @@
-import { matchOrder } from '../src/orders/matcher';
+import { matchOrder } from '../src/order-book/matcher';
 import { Order } from '../src/database/entities/order.entity';
 
 function makeOrder(overrides: Partial<Order>): Order {

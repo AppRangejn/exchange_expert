@@ -7,7 +7,7 @@ import {
   OnApplicationShutdown,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { isFromOtherEngine } from './owner-forwarder';
+import { isFromOtherEngine } from '../forwarding/owner-forwarder';
 import { createRedis } from '../redis/create-redis';
 import { positiveInt } from '../env';
 

@@ -2,7 +2,7 @@ import { Repository } from 'typeorm';
 import { InstrumentOwnershipService } from '../src/locks/instrument-ownership.service';
 import { MonitoringController } from '../src/monitoring/monitoring.controller';
 import { TradeRecord } from '../src/database/entities/trade.entity';
-import { OrderBookService } from '../src/orders/order-book.service';
+import { OrderBookService } from '../src/order-book/order-book.service';
 
 describe('engine /status and /metrics', () => {
   function monitoring(count: () => Promise<number>) {

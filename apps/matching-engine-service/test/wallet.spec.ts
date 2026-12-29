@@ -1,5 +1,5 @@
 import { Socket } from 'socket.io';
-import { BookFeedService } from '../src/orders/book-feed.service';
+import { BookFeedService } from '../src/live-book/book-feed.service';
 import { WalletTicketService } from '../src/wallet/wallet-ticket.service';
 import { WalletController } from '../src/wallet/wallet.controller';
 import { WalletGateway } from '../src/wallet/wallet.gateway';

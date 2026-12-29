@@ -4,7 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { InstrumentOwnershipService } from '../locks/instrument-ownership.service';
 import { TradeRecord } from '../database/entities/trade.entity';
-import { OrderBookService } from '../orders/order-book.service';
+import { OrderBookService } from '../order-book/order-book.service';
 import { renderMetrics } from './metrics';
 
 const COUNTERS = ['orders_accepted_total', 'orders_rejected_total', 'trades_total'];

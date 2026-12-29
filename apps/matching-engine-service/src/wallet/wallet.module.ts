@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { BookFeedService } from '../orders/book-feed.service';
+import { BookFeedService } from '../live-book/book-feed.service';
 import { WalletTicketService } from './wallet-ticket.service';
 import { WalletController } from './wallet.controller';
 import { WalletGateway } from './wallet.gateway';

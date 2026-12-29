@@ -2,8 +2,8 @@ import { NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { Order } from '../src/database/entities/order.entity';
 import { OrdersService } from '../src/orders/orders.service';
-import { OrderBookService } from '../src/orders/order-book.service';
-import { BookFeedService } from '../src/orders/book-feed.service';
+import { OrderBookService } from '../src/order-book/order-book.service';
+import { BookFeedService } from '../src/live-book/book-feed.service';
 import { InstrumentOwnershipService } from '../src/locks/instrument-ownership.service';
 
 // fake db

@@ -1,7 +1,7 @@
 import { Repository } from 'typeorm';
-import { BookFeedService } from '../src/orders/book-feed.service';
+import { BookFeedService } from '../src/live-book/book-feed.service';
 import { TradeRecord } from '../src/database/entities/trade.entity';
-import { OrdersGateway } from '../src/orders/gateway/orders.gateway';
+import { OrdersGateway } from '../src/live-book/orders.gateway';
 import { OrdersService } from '../src/orders/orders.service';
 
 const book = (seq: number) => ({ seq, bids: [], asks: [] });

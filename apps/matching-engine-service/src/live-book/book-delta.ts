@@ -1,4 +1,4 @@
-import { BookDelta, BookDepth, DepthLevel } from './order-book.types';
+import { BookDelta, BookDepth, DepthLevel } from '../order-book/order-book.types';
 
 // price levels which differ; quantity "0" means the level is gone
 function changedLevels(before: DepthLevel[], after: DepthLevel[]): DepthLevel[] {

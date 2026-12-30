@@ -122,9 +122,10 @@ describe('migrations', () => {
       { email: 'alice@example.com', token: 'token-of-alice', active: true },
     ]);
 
-    // and back: first the later migration, then this one
-    await dataSource.undoLastMigration();
-    await dataSource.undoLastMigration();
+    // and back: first the later migrations, then this one
+    for (let left = dataSource.migrations.length; left > 2; left -= 1) {
+      await dataSource.undoLastMigration();
+    }
     expect(
       await dataSource.query('select email, "refreshTokenHash" as token from users order by 1'),
     ).toEqual([

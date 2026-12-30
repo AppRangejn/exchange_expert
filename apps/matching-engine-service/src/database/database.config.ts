@@ -8,6 +8,7 @@ import { InitialTables1798540000000 } from './migrations/1798540000000-initial-t
 import { TradeSequence1798550000000 } from './migrations/1798550000000-trade-sequence';
 import { Sessions1798560000000 } from './migrations/1798560000000-sessions';
 import { SettledMark1798580000000 } from './migrations/1798580000000-settled-mark';
+import { ClientOrderId1798590000000 } from './migrations/1798590000000-client-order-id';
 
 // a function, not a constant: it must run after ConfigModule has read .env,
 // a constant would be filled already when this file is imported
@@ -27,6 +28,7 @@ export function databaseOptions(): DataSourceOptions {
       TradeSequence1798550000000,
       Sessions1798560000000,
       SettledMark1798580000000,
+      ClientOrderId1798590000000,
     ],
     // the engine and settlement share the database, each has its own list
     migrationsTableName: 'engine_migrations',

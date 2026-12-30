@@ -178,8 +178,8 @@ number in the same transaction. The old owner can't save anything.
 **Lost or double orders.** An accepted order is already in the database, so it
 can't be lost. After 503 the order was not saved, you can send it again. After
 504 nobody knows: the owner got the request but didn't answer, or the database
-didn't confirm the save. The website then asks the user to look at "My orders"
-first.
+didn't confirm the save. The website then asks the user to press "Подати" again, see
+"Orders sent again".
 
 ## Exactly-once settlement
 
@@ -200,6 +200,17 @@ them when the user opens the wallet, or before the first trade of the user is
 settled. The user ID is the primary key of `starting_funds`, so nobody gets them
 twice. In the ledger they come from the account `$BANK`, so every asset still sums
 to zero.
+
+## Orders sent again
+
+If the answer to an order gets lost, nobody knows whether it was saved. So a client can
+give every order its own `clientOrderId`. The same order with the same ID is not placed
+again, the answer is the same as the first time. The same ID with another order gets
+409.
+
+The website does it: if there was no answer, press "Подати" again. A changed order, or
+the next one after an accepted order, gets a new ID. A unique index on the user and the
+ID keeps two copies apart even if they come at the same moment.
 
 ## Reserved funds
 
@@ -360,6 +371,7 @@ These were found later, while testing the changes.
 | 48 | The rate limit was counted by calendar seconds, so 20 requests passed within 0.3 s when a new second started between them | The last 1,000 ms are counted | `rate-limit.spec.ts` |
 | 49 | An order with a made-up name created a new instrument: a database row, a Redis key and a book in memory | Only instruments from the list take orders, otherwise 400 | `instruments.spec.ts` |
 | 50 | Anybody could buy without money and sell what they didn't have, balances went below zero | Starting funds and a check before every order | `funds.spec.ts`, `settlement.spec.ts` |
+| 51 | After a lost answer the same order could be placed twice | An ID from the client, `clientOrderId` | `repeated-order.spec.ts`, `submit-order.spec.tsx` |
 
 ### How to reproduce
 
@@ -382,8 +394,10 @@ Where the table names a test, the test repeats the problem. The rest is here.
 - **20**: remove `setupFiles` for Jest in `package.json` of settlement and run the
   tests while the stack is running. Both read the same queues.
 - **22**: run `docker compose pause matching-engine-service` and send an order from
-  the website. After 8 seconds it asks to check "My orders". Before the fix there
-  was no time limit.
+  the website. After 8 seconds it says that there was no answer. Before the fix there was
+  no time limit.
+- **51**: after that run `docker compose unpause matching-engine-service` and press
+  "Подати" again. "My orders" shows one order, before the fix there were two.
 - **26**: put `ORDER_RATE_LIMIT=5` into
   `apps/matching-engine-service/.env`, start the stack and run
   `docker compose exec matching-engine-service printenv ORDER_RATE_LIMIT`. Before
@@ -463,8 +477,6 @@ reconciliation answered `ok`.
 
 - nginx is a single entrance. If it crashes, Docker starts it again, but nothing
   works in between. A real system would run two of them.
-- No idempotency key for orders. If you send an order again after 504, there may be
-  two.
 - Prices and quantities are JavaScript numbers with limits. A decimal library
   would be safer.
 - Only one settlement instance, and old messages are never removed from the queue.

@@ -12,6 +12,11 @@ export const OPEN_STATUSES: OrderStatus[] = ['open', 'partially_filled'];
 @Index(['ownerId', 'status'])
 // the newest finished orders of a user, read every few seconds by "my orders"
 @Index(['ownerId', 'createdAt'])
+// one id from a client = one order, also when two requests come at once
+@Index('UQ_orders_client_order_id', ['ownerId', 'clientOrderId'], {
+  unique: true,
+  where: '"clientOrderId" is not null',
+})
 export class Order {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -39,4 +44,8 @@ export class Order {
 
   @Column({ type: 'timestamptz' })
   createdAt: Date;
+
+  // made up by the client, to recognize an order which is sent again
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  clientOrderId?: string | null;
 }

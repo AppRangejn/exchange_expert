@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, QueryFailedError, Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
 import { OPEN_STATUSES, Order } from '../database/entities/order.entity';
 import { OrderBookService } from '../order-book/order-book.service';
@@ -19,6 +19,17 @@ import { FundsService } from './funds.service';
 // Postgres takes at most 65 535 values in one statement, and one large order
 // can make more trades than that allows
 const INSERT_BATCH = 1000;
+
+// What an order traded at once, when it came. The orders it met were older;
+// a younger one came later, while this order was waiting in the book
+const FIRST_TRADES = `
+  select t.id, t.instrument, t.seq, t.price, t.quantity, t."executedAt"
+  from trades t
+  join orders other
+    on other.id::text = case when t."buyOrderId" = $1 then t."sellOrderId" else t."buyOrderId" end
+  where ((t."buyerId" = $2 and t."buyOrderId" = $1) or (t."sellerId" = $2 and t."sellOrderId" = $1))
+    and other."createdAt" < $3
+  order by t.seq`;
 
 @Injectable()
 export class OrdersService {
@@ -134,7 +145,32 @@ export class OrdersService {
     return new Date(time);
   }
 
+  // The client did not get our answer and sends the same order again: nothing new
+  // is placed, the answer is the same as the first time. null = a new order
+  private async answerAgain(dto: SubmitOrderDto, ownerId: string): Promise<PublicTrade[] | null> {
+    const { clientOrderId } = dto;
+    if (!clientOrderId) return null;
+    const order = await this.orders.findOne({ where: { ownerId, clientOrderId } });
+    if (!order) return null;
+
+    const same =
+      order.instrument === dto.instrument &&
+      order.side === dto.side &&
+      Number(order.price) === dto.price &&
+      Number(order.quantity) === dto.quantity;
+    if (!same) throw this.idIsTaken();
+    this.logger.log({ message: 'repeated order ignored', orderId: order.id });
+    return this.orders.query(FIRST_TRADES, [order.id, ownerId, order.createdAt]);
+  }
+
+  private idIsTaken() {
+    return new ConflictException('Цей clientOrderId уже має інша заявка');
+  }
+
   private async processOrder(dto: SubmitOrderDto, ownerId: string): Promise<PublicTrade[]> {
+    const firstAnswer = await this.answerAgain(dto, ownerId);
+    if (firstAnswer) return firstAnswer;
+
     const incoming: Order = {
       id: randomUUID(),
       ownerId,
@@ -145,6 +181,7 @@ export class OrdersService {
       remainingQuantity: dto.quantity.toFixed(8),
       status: 'open',
       createdAt: this.nextTime(dto.instrument),
+      clientOrderId: dto.clientOrderId ?? null,
     };
 
     // match against the current book
@@ -168,7 +205,14 @@ export class OrdersService {
           },
           ...result.updatedResting,
         ]),
-      );
+      ).catch((err: unknown) => {
+        // the same id at the same moment for another instrument, which has its
+        // own queue: answerAgain could not see that order yet
+        const { constraint } = (err instanceof QueryFailedError ? err.driverError : {}) as {
+          constraint?: string;
+        };
+        throw constraint === 'UQ_orders_client_order_id' ? this.idIsTaken() : err;
+      });
       if (result.trades.length === 0) return [];
       // the matcher made them in the right order, the numbers keep it
       const first = await numberTrades(result.trades.length);

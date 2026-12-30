@@ -13,8 +13,15 @@ services:
       POSTGRES_USER: exchange
       POSTGRES_PASSWORD: exchange
       POSTGRES_DB: exchange
+    restart: unless-stopped
+    healthcheck:
+      # by address: during the first start a temporary server answers on the socket
+      test: pg_isready -h 127.0.0.1 -U exchange
+      interval: 3s
+      timeout: 3s
+      retries: 20
     ports:
-      # only for this computer: the password is public and Redis has none
+      # only for this computer: the password is public
       - '127.0.0.1:5433:5432'
     volumes:
       - exchange-db-data:/var/lib/postgresql/data
@@ -22,10 +29,30 @@ services:
   redis:
     logging: *logging
     image: redis:7-alpine
-    # write every change to disk: queued trades must survive a restart
-    command: redis-server --appendonly yes --appendfsync always
+    # - every change is written to disk: queued trades must survive a restart
+    # - full memory: new data is refused, nothing is deleted. Trades then wait in
+    #   the database, and a deleted lock or trade could not be brought back
+    # - the entrypoint of the image switches from root to the user "redis"
+    command:
+      - sh
+      - -c
+      - >-
+        exec docker-entrypoint.sh redis-server
+        --appendonly yes --appendfsync always
+        --maxmemory 256mb --maxmemory-policy noeviction
+        --requirepass "$$(cat /keys/redis/redis-password)"
     volumes:
       - redis-data:/data
+      - redis-password:/keys/redis:ro
+    restart: unless-stopped
+    depends_on:
+      keys: { condition: service_completed_successfully }
+    healthcheck:
+      # redis-cli ends well after an error too, so the answer is checked
+      test: REDISCLI_AUTH="$$(cat /keys/redis/redis-password)" redis-cli ping | grep -q PONG
+      interval: 3s
+      timeout: 3s
+      retries: 20
     ports:
       # only for this computer: whoever reaches the queue can create money
       - '127.0.0.1:6379:6379'
@@ -35,12 +62,13 @@ services:
   keys:
     logging: *logging
     image: node:20-alpine
-    command: node /app/make-keys.mjs /keys/tokens /keys/wallet
+    command: node /app/make-keys.mjs /keys/tokens /keys/wallet /keys/redis
     network_mode: none
     volumes:
       - ./apps/keys:/app:ro
       - token-keys:/keys/tokens
       - wallet-secret:/keys/wallet
+      - redis-password:/keys/redis
 
   matching-engine-service:
     logging: *logging
@@ -55,14 +83,22 @@ services:
       REDIS_HOST: redis
       TOKEN_KEYS_DIR: /keys/tokens
       WALLET_SECRET_FILE: /keys/wallet/wallet-secret
+      REDIS_PASSWORD_FILE: /keys/redis/redis-password
     volumes: &engine-keys
       - token-keys:/keys/tokens:ro
       - wallet-secret:/keys/wallet:ro
-    restart: on-failure
+      - redis-password:/keys/redis:ro
+    restart: unless-stopped
     depends_on: &needs-keys
-      exchange-db: { condition: service_started }
-      redis: { condition: service_started }
+      exchange-db: { condition: service_healthy }
+      redis: { condition: service_healthy }
       keys: { condition: service_completed_successfully }
+    healthcheck: &engine-health
+      test: wget -q -O /dev/null http://127.0.0.1:3001/metrics
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
     ports:
       # direct access for the chaos test, everybody else comes through the gateway
       - '127.0.0.1:3010:3001'
@@ -77,11 +113,13 @@ services:
       REDIS_HOST: redis
       TOKEN_KEYS_DIR: /keys/tokens
       WALLET_SECRET_FILE: /keys/wallet/wallet-secret
+      REDIS_PASSWORD_FILE: /keys/redis/redis-password
       INSTANCE_ID: engine-2
       INSTANCE_URL: http://matching-engine-2:3001
     volumes: *engine-keys
-    restart: on-failure
+    restart: unless-stopped
     depends_on: *needs-keys
+    healthcheck: *engine-health
     ports:
       - '127.0.0.1:3011:3001'
 
@@ -91,10 +129,16 @@ services:
     image: nginx:1.28-alpine
     volumes:
       - ./apps/gateway/nginx.conf:/etc/nginx/nginx.conf:ro
-    restart: on-failure
+    restart: unless-stopped
     depends_on:
       - matching-engine-service
       - matching-engine-2
+    healthcheck:
+      # only nginx itself: it must look healthy while an engine is down
+      test: nc -z 127.0.0.1 3000 && nc -z 127.0.0.1 3001
+      interval: 10s
+      timeout: 3s
+      retries: 3
     ports:
       - '3000:3000'
       - '3001:3001'
@@ -109,11 +153,20 @@ services:
         required: false
     environment:
       WALLET_SECRET_FILE: /keys/wallet/wallet-secret
+      REDIS_PASSWORD_FILE: /keys/redis/redis-password
     volumes:
       # not the token keys: this service has no need for them
       - wallet-secret:/keys/wallet:ro
-    restart: on-failure
+      - redis-password:/keys/redis:ro
+    restart: unless-stopped
     depends_on: *needs-keys
+    healthcheck:
+      # not /status: it starts a check of the whole history
+      test: wget -q -O /dev/null http://127.0.0.1:3002/metrics
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
     ports:
       # only for this computer: /status, /metrics, /docs and reconciliation
       # need no login
@@ -132,11 +185,19 @@ services:
         required: false
     environment:
       MATCHING_ENGINE_URL: http://gateway:3003
+    restart: unless-stopped
     depends_on:
       - gateway
+    healthcheck:
+      test: wget -q -O /dev/null http://127.0.0.1:3000/login
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
 volumes:
   exchange-db-data:
   redis-data:
   token-keys:
   wallet-secret:
+  redis-password:

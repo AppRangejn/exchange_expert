@@ -12,11 +12,13 @@ import {
   tradeStream,
 } from './queue-names';
 import { readQueue } from './read-queue';
+import { removeOldTrades } from './remove-old-trades';
 import { TradesService } from './trades.service';
 
 const CONSUMER = 'settlement-1'; // fixed: after a restart we get our unfinished messages
 const EVERY_MS = 500;
 const BATCH_SIZE = 100;
+const CLEAN_EVERY_MS = 60_000;
 
 type StreamReply = [stream: string, entries: [id: string, fields: string[]][]][] | null;
 
@@ -29,6 +31,7 @@ export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(TradeConsumerService.name);
   private readonly redis = createRedis('trade consumer');
   private timer?: NodeJS.Timeout;
+  private cleaner?: NodeJS.Timeout;
   private running: Promise<unknown> | null = null;
   private stopping = false;
   // number of the last trade per instrument, unknown after a restart
@@ -43,11 +46,17 @@ export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
         .catch((err: Error) => this.logger.warn(`Cannot read trades: ${err.message}`))
         .finally(() => (this.running = null));
     }, EVERY_MS);
+    this.cleaner = setInterval(() => {
+      removeOldTrades(this.redis).catch((err: Error) =>
+        this.logger.warn(`Cannot remove old trades from the queue: ${err.message}`),
+      );
+    }, CLEAN_EVERY_MS);
   }
 
   async onModuleDestroy() {
     this.stopping = true; // a long backlog must not delay the shutdown
     clearInterval(this.timer);
+    clearInterval(this.cleaner);
     await this.running;
     this.redis.disconnect();
   }
@@ -76,13 +85,10 @@ export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async consumeStream(stream: string): Promise<boolean> {
-    await this.createGroup(stream);
     let full = false;
     // "0": read before but not acknowledged (we crashed or failed), ">": new
     for (const from of ['0', '>']) {
-      const reply = (await this.redis.xreadgroup(
-        'GROUP', GROUP, CONSUMER, 'COUNT', BATCH_SIZE, 'STREAMS', stream, from,
-      )) as StreamReply;
+      const reply = await this.read(stream, from);
 
       const entries = reply?.[0]?.[1] ?? [];
       for (const [id, fields] of entries) {
@@ -93,6 +99,23 @@ export class TradeConsumerService implements OnModuleInit, OnModuleDestroy {
       if (entries.length === BATCH_SIZE) full = true;
     }
     return full;
+  }
+
+  // The group is created only when it is missing. A full Redis refuses to create
+  // one, even if it is there already, but reading still works: a full queue can
+  // always be emptied
+  private async read(stream: string, from: string): Promise<StreamReply> {
+    const read = () =>
+      this.redis.xreadgroup(
+        'GROUP', GROUP, CONSUMER, 'COUNT', BATCH_SIZE, 'STREAMS', stream, from,
+      ) as Promise<StreamReply>;
+    try {
+      return await read();
+    } catch (err) {
+      if (!(err as Error).message.startsWith('NOGROUP')) throw err;
+      await this.createGroup(stream);
+      return read();
+    }
   }
 
   private async handle(stream: string, id: string, payload: string): Promise<boolean> {

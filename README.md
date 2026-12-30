@@ -44,11 +44,13 @@ something, create a `.env` in the same folder, its values win. You need Docker
 Compose 2.24 or newer for this.
 
 - Keys are not settings. The `keys` job in `docker-compose.yml` makes random ones on
-  the first start and keeps them in Docker volumes: two key pairs for the tokens and
-  the secret between the engine and settlement. `docker compose down -v` deletes
+  the first start and keeps them in Docker volumes: two key pairs for the tokens,
+  the secret between the engine and settlement, and the password of Redis.
+  `docker compose down -v` deletes
   them together with the database. New token keys log everybody out.
-- To start a service without Docker, run `node apps/keys/make-keys.mjs keys keys` and
-  set `TOKEN_KEYS_DIR` and `WALLET_SECRET_FILE` (the file `wallet-secret`).
+- To start a service without Docker, run `node apps/keys/make-keys.mjs keys keys keys`
+  and set `TOKEN_KEYS_DIR` and `WALLET_SECRET_FILE` (the file `wallet-secret`). If
+  Redis has a password, also set `REDIS_PASSWORD_FILE`.
 - `FORWARD_SECRET` (the engines use it to talk to each other) can stay empty,
   then a random one is made and shared through Redis.
 - `INSTRUMENTS` is the list of instruments which take new orders. The buttons of the
@@ -95,7 +97,8 @@ the class and the tables are different.
 ### Tests
 
 ```bash
-docker compose up -d exchange-db redis
+docker compose up -d --wait exchange-db redis
+export REDIS_PASSWORD=$(docker compose exec -T redis cat /keys/redis/redis-password)
 cd apps/matching-engine-service && npm ci && npm test
 cd ../settlement-service && npm ci && npm test
 cd ../frontend && npm ci && npm test
@@ -261,6 +264,11 @@ Kafka or RabbitMQ would be one more service to run, and this project is too smal
 for it. Redis writes every change to disk (`appendfsync always`), so queued trades
 survive a restart.
 
+**Memory.** Settled trades stay in the queue for an hour, then settlement removes
+them. A trade which is not settled yet is never removed. Redis can use 256 MB. When
+that is full, it refuses new data and deletes nothing: trades wait in PostgreSQL, and
+settlement can still empty the queue.
+
 **Order of events.** Every trade has a number inside its instrument: 1, 2, 3... The
 owner gives it in the transaction which saves the trade, while the row of the
 instrument is locked, so two engines can't give the same number and there are no
@@ -306,6 +314,13 @@ owner, the queue gets only finished trades.
   reconciliation need no login, so they are reachable only from the same computer:
   settlement on port 3002, the engines on 3010 and 3011. nginx answers 404 to
   them on port 3001.
+- Redis has a random password, made on the first start. Only the engines and
+  settlement can read it.
+- The website, the engines and settlement don't run as root, and their images have no
+  sources and no development tools.
+- After a crash or a restart of Docker every container starts again. The services
+  wait until PostgreSQL and Redis answer, and `docker compose ps` shows which
+  containers are healthy.
 - The status page of the website is open to everybody and shows only totals and
   best prices, nothing about users.
 - `overrides` in `package.json` are there because Nest 10 asks for an old
@@ -380,6 +395,9 @@ These were found later, while testing the changes.
 | 50 | Anybody could buy without money and sell what they didn't have, balances went below zero | Starting funds and a check before every order | `funds.spec.ts`, `settlement.spec.ts` |
 | 51 | After a lost answer the same order could be placed twice | An ID from the client, `clientOrderId` | `repeated-order.spec.ts`, `submit-order.spec.tsx` |
 | 52 | Own orders didn't trade, but both stayed in the book, with the buy price above the sell price | An order which would meet an own one is refused | `self-trade.spec.ts`, `funds.spec.ts` |
+| 53 | Redis had no password, and every service ran as root | A random password, and the user `node` | steps below |
+| 54 | Settled trades stayed in the queue forever, until the memory is full | Removed after an hour, unfinished ones stay | `settlement.spec.ts` |
+| 55 | With its memory full Redis refused `XGROUP CREATE`, which settlement called before every read, so the queue could never be emptied | The group is created only when it is missing | steps below |
 
 ### How to reproduce
 
@@ -425,6 +443,13 @@ Where the table names a test, the test repeats the problem. The rest is here.
 - **47**: open more than 200 WebSockets to
   `ws://localhost:3001/socket.io/?EIO=4&transport=websocket`. Before the fix all of
   them were accepted, now the next ones get 429.
+- **53**: run `docker compose exec redis redis-cli ping` and
+  `docker compose exec settlement-service id -un`. Before the fix they printed `PONG`
+  and `root`, now `NOAUTH Authentication required` and `node`.
+- **55**: run `docker compose stop settlement-service` and make a trade. Open Redis with
+  `docker compose exec redis sh -c 'REDISCLI_AUTH=$(cat /keys/redis/redis-password) redis-cli'`,
+  type `config set maxmemory 1` and start settlement again. The trade is settled, before
+  the fix it waited. `config set maxmemory 256mb` brings the limit back.
 
 ## Chaos test
 
@@ -487,11 +512,12 @@ reconciliation answered `ok`.
   works in between. A real system would run two of them.
 - Prices and quantities are JavaScript numbers with limits. A decimal library
   would be safer.
-- Only one settlement instance, and old messages are never removed from the queue.
+- Only one settlement instance.
 - Big books are slow: about 8 ms for an order with 1,000 orders in the book, about
   60 ms with 50,000. The whole book is copied and sorted every time.
-- Not ready for the open internet: the status page needs no login and Redis has no
-  password (its port is open only to the same computer).
+- Not ready for the open internet: the status page needs no login, and the
+  password of PostgreSQL is in the repository (its port is open only to the same
+  computer).
 - The website is on Next.js 14, which no longer gets security fixes. Image
   optimization, the part with the critical ones, is switched off, but Next.js
   should be updated.

@@ -8,7 +8,8 @@ import { SettledTrade } from '../src/database/entities/settled-trade.entity';
 import { StartingFunds } from '../src/database/entities/starting-funds.entity';
 import { Wallet } from '../src/database/entities/wallet.entity';
 import { ReconciliationService } from '../src/reconciliation/reconciliation.service';
-import { DEAD_STREAM, TRADE_INSTRUMENTS, tradeStream } from '../src/trades/queue-names';
+import { DEAD_STREAM, GROUP, TRADE_INSTRUMENTS, tradeStream } from '../src/trades/queue-names';
+import { removeOldTrades } from '../src/trades/remove-old-trades';
 import { TradeConsumerService } from '../src/trades/trade-consumer.service';
 import { TradesService } from '../src/trades/trades.service';
 import { BANK, StartingFundsService } from '../src/wallets/starting-funds.service';
@@ -264,6 +265,39 @@ describe('settlement', () => {
       expect(reports).toEqual([
         expect.objectContaining({ message: 'trade out of order', seq: 5, last: 3 }),
       ]);
+    });
+
+    it('removes finished trades after an hour, but never an unfinished one', async () => {
+      const name = `R${randomUUID().slice(0, 8).toUpperCase()}`;
+      const queue = tradeStream(name);
+      const now = Date.now();
+      const hours = (count: number) => `${now - count * 60 * 60_000}-0`;
+      const left = async () => (await redis.xrange(queue, '-', '+')).map(([id]) => id);
+      await redis.sadd(TRADE_INSTRUMENTS, name);
+      for (const id of [hours(5), hours(4), hours(3), hours(2), `${now}-0`]) {
+        await redis.xadd(queue, id, 'trade', '{}');
+      }
+
+      await removeOldTrades(redis); // nobody has read it yet
+      expect(await left()).toHaveLength(5);
+
+      await redis.xgroup('CREATE', queue, GROUP, '0');
+      await redis.xreadgroup('GROUP', GROUP, 'test', 'COUNT', 3, 'STREAMS', queue, '>');
+      await redis.xack(queue, GROUP, hours(5), hours(3));
+      await removeOldTrades(redis); // read, but the one from 4 hours ago is not finished
+      expect(await left()).toEqual([hours(4), hours(3), hours(2), `${now}-0`]);
+
+      await redis.xack(queue, GROUP, hours(4));
+      await removeOldTrades(redis); // the one from 2 hours ago is not read yet
+      expect(await left()).toEqual([hours(3), hours(2), `${now}-0`]);
+
+      await redis.xreadgroup('GROUP', GROUP, 'test', 'COUNT', 3, 'STREAMS', queue, '>');
+      await redis.xack(queue, GROUP, hours(2), `${now}-0`);
+      await removeOldTrades(redis);
+      const kept = await left();
+      await redis.del(queue);
+      await redis.srem(TRADE_INSTRUMENTS, name);
+      expect(kept).toEqual([`${now}-0`]);
     });
 
     // here and not in its own file: two files would read the same queues at once

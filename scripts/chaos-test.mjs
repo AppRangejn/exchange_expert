@@ -24,6 +24,9 @@ const INSTRUMENT = `CH${run}`;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const compose = (...args) =>
   execFileSync('docker', ['compose', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const redis = (command) =>
+  compose('exec', '-T', 'redis', 'sh', '-c',
+    `REDISCLI_AUTH="$(cat /keys/redis/redis-password)" redis-cli --raw ${command}`);
 const sql = (query) =>
   compose('exec', '-T', 'exchange-db', 'psql', '-U', 'exchange', '-d', 'exchange', '-tA', '-c', query)
     .trim()
@@ -121,7 +124,9 @@ let victim;
 let killedAt;
 async function chaos() {
   await sleep(KILL_AT_MS);
-  const owner = compose('exec', '-T', 'redis', 'redis-cli', 'get', `owner:${INSTRUMENT}`);
+  const owner = redis(`get owner:${INSTRUMENT}`);
+  // anything else, for example an error of Redis, would make us kill the wrong one
+  if (!owner.startsWith('http://')) throw new Error(`Cannot find the owner: ${owner}`);
   victim = owner.startsWith('http://matching-engine-2') ? 'matching-engine-2' : 'matching-engine-service';
   compose('kill', victim);
   killedAt = elapsed();
@@ -189,7 +194,7 @@ check('every trade is settled exactly once',
   settled === trades.length ? [] : [`${trades.length} trades, ${settled} settled`]);
 
 // numbers go 1, 2, 3... in the queue; a repeat after a crash is allowed
-const queue = compose('exec', '-T', 'redis', 'redis-cli', '--raw', 'xrange', `trades:${INSTRUMENT}`, '-', '+');
+const queue = redis(`xrange trades:${INSTRUMENT} - +`);
 const numbers = [...new Set([...queue.matchAll(/"seq":(\d+)/g)].map(([, seq]) => Number(seq)))];
 check('trades are in the queue in the order they were made, with no gaps',
   numbers.length === trades.length && numbers.every((seq, i) => seq === i + 1) ? [] : [`${numbers.length} numbers for ${trades.length} trades`]);

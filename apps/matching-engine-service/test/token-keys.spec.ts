@@ -10,20 +10,23 @@ import { AuthDatabase, authDatabase } from './setup/auth-database';
 import { makeKeys } from './setup/test-keys';
 
 describe('keys of this installation', () => {
-  const read = ({ folder, walletSecretFile }: ReturnType<typeof makeKeys>) =>
-    [join(folder, 'access.pem'), join(folder, 'refresh.pem'), walletSecretFile].map((file) =>
-      readFileSync(file, 'utf8'),
-    );
+  const read = ({ folder, walletSecretFile, redisPasswordFile }: ReturnType<typeof makeKeys>) =>
+    [
+      join(folder, 'access.pem'),
+      join(folder, 'refresh.pem'),
+      walletSecretFile,
+      redisPasswordFile,
+    ].map((file) => readFileSync(file, 'utf8'));
 
   it('are made once, and are different everywhere', () => {
     const first = makeKeys();
     const before = read(first);
     const again = makeKeys(first.folder);
 
-    expect(first.output.match(/made/g)).toHaveLength(3);
-    expect(again.output.match(/kept/g)).toHaveLength(3);
+    expect(first.output.match(/made/g)).toHaveLength(4);
+    expect(again.output.match(/kept/g)).toHaveLength(4);
     expect(read(again)).toEqual(before);
-    expect(new Set([...before, ...read(makeKeys())]).size).toBe(6);
+    expect(new Set([...before, ...read(makeKeys())]).size).toBe(8);
     // only the owner of the file can read it
     expect(statSync(first.walletSecretFile).mode & 0o777).toBe(0o400);
   });

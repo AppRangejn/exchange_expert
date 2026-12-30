@@ -51,6 +51,8 @@ Compose 2.24 or newer for this.
   set `TOKEN_KEYS_DIR` and `WALLET_SECRET_FILE` (the file `wallet-secret`).
 - `FORWARD_SECRET` (the engines use it to talk to each other) can stay empty,
   then a random one is made and shared through Redis.
+- `INSTRUMENTS` is the list of instruments which take new orders. The buttons of the
+  website are in `apps/frontend/lib/instruments.ts`.
 - `LOGIN_ATTEMPTS`, `LOGIN_ATTEMPTS_PER_ACCOUNT`, `LOGIN_ATTEMPTS_PER_ADDRESS` and
   `REGISTRATIONS_PER_ADDRESS` are described in "Login attempts".
 - To open the website from another computer, set `NEXT_PUBLIC_WS_URL` before the
@@ -322,6 +324,7 @@ These were found later, while testing the changes.
 | 46 | Anybody on the network could read the metrics, the API description, the state of the services and the reconciliation, which reads the whole history | These are reachable only from the same computer | steps below |
 | 47 | Anybody could open any number of WebSockets without a login, and a user could read without a limit | Limits in nginx and in the engines | `read-limit.spec.ts`, steps below |
 | 48 | The rate limit was counted by calendar seconds, so 20 requests passed within 0.3 s when a new second started between them | The last 1,000 ms are counted | `rate-limit.spec.ts` |
+| 49 | An order with a made-up name created a new instrument: a database row, a Redis key and a book in memory | Only instruments from the list take orders, otherwise 400 | `instruments.spec.ts` |
 
 ### How to reproduce
 
@@ -425,8 +428,6 @@ reconciliation answered `ok`.
 - nginx is a single entrance. If it crashes, Docker starts it again, but nothing
   works in between. A real system would run two of them.
 - Money is not checked before an order, so a balance can go below zero.
-- Any logged-in user can create a new instrument just by sending an order. A list
-  of allowed instruments would fix it.
 - No idempotency key for orders. If you send an order again after 504, there may be
   two.
 - Prices and quantities are JavaScript numbers with limits. A decimal library

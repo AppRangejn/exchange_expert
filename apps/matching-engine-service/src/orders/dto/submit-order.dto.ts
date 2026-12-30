@@ -11,7 +11,7 @@ const MAX_PRICE = 1_000_000_000;
 const MAX_QUANTITY = 10_000_000;
 
 export class SubmitOrderDto {
-  @ApiProperty({ example: 'ABC', pattern: INSTRUMENT_PATTERN.source })
+  @ApiProperty({ example: 'AAPL', pattern: INSTRUMENT_PATTERN.source })
   @Matches(INSTRUMENT_PATTERN)
   instrument: string;
 

@@ -24,7 +24,7 @@ import { OrderRateLimitGuard } from './order-rate-limit.guard';
 import { ReadRateLimitGuard } from './read-rate-limit.guard';
 import { SubmitOrderDto } from './dto/submit-order.dto';
 import { IncomingRequest, runOnOwner } from '../forwarding/owner-forwarder';
-import { INSTRUMENT_PATTERN } from '../order-book/instrument';
+import { INSTRUMENT_PATTERN, instrumentRule } from '../order-book/instrument';
 
 interface AuthenticatedRequest extends IncomingRequest {
   user: { userId: string; email: string };
@@ -36,11 +36,13 @@ interface AuthenticatedRequest extends IncomingRequest {
 @Controller('orders')
 @UseGuards(JwtAuthGuard)
 export class OrdersController {
+  private readonly isListed = instrumentRule();
+
   constructor(private readonly orders: OrdersService) {}
 
   @ApiOperation({ summary: 'Submit a limit order' })
   @ApiResponse({ status: 201, description: 'Trades made by this order, empty if it just waits in the book' })
-  @ApiResponse({ status: 400, description: 'Bad body' })
+  @ApiResponse({ status: 400, description: 'Bad body or an instrument which is not listed' })
   @ApiResponse({ status: 429, description: 'Too many orders' })
   @ApiResponse({ status: 409, description: 'Too many orders are still waiting' })
   @ApiResponse({ status: 503, description: 'The server of this instrument is not reachable, try again' })
@@ -48,6 +50,9 @@ export class OrdersController {
   @Post()
   @UseGuards(OrderRateLimitGuard)
   submit(@Body() dto: SubmitOrderDto, @Request() req: AuthenticatedRequest) {
+    // Only new orders are checked. If an instrument leaves the list, its old
+    // orders can still be seen and cancelled
+    if (!this.isListed(dto.instrument)) throw new BadRequestException('Такого інструмента нема');
     return runOnOwner(req, () => this.orders.submitOrder(dto, req.user.userId));
   }
 

@@ -22,14 +22,8 @@ export default function OrdersPage() {
       <h1>Подати заявку</h1>
       <div className="card">
         <form className="stack" onSubmit={onSubmit}>
-          <label>
+          <div className="row" role="group" aria-label="Інструмент">
             Інструмент
-            <input
-              value={instrument}
-              onChange={(e) => setInstrument(e.target.value.toUpperCase())}
-            />
-          </label>
-          <div className="row">
             <TickerButtons selected={instrument} onPick={setInstrument} />
           </div>
           <label>

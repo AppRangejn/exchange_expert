@@ -1,4 +1,4 @@
-// made-up demo tickers; any other name (A-Z, 0-9, up to 12) works too
+// instruments which take new orders, the same list as INSTRUMENTS in the engine
 export const TICKERS = ['AAPL', 'TSLA', 'BTC'];
 
 // the same rule as in the engine

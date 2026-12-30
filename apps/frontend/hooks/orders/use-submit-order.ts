@@ -26,7 +26,7 @@ export function useSubmitOrder() {
     const price = toNumber(form.price);
     const quantity = toNumber(form.quantity);
 
-    const problem = checkOrder(instrument, price, quantity);
+    const problem = checkOrder(price, quantity);
     if (problem) {
       setResult({ ok: false, text: problem });
       return;

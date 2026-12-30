@@ -20,6 +20,7 @@ import {
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OrdersService } from './orders.service';
+import { BookFeedService } from '../live-book/book-feed.service';
 import { OrderRateLimitGuard } from './order-rate-limit.guard';
 import { ReadRateLimitGuard } from './read-rate-limit.guard';
 import { SubmitOrderDto } from './dto/submit-order.dto';
@@ -38,7 +39,10 @@ interface AuthenticatedRequest extends IncomingRequest {
 export class OrdersController {
   private readonly isListed = instrumentRule();
 
-  constructor(private readonly orders: OrdersService) {}
+  constructor(
+    private readonly orders: OrdersService,
+    private readonly feed: BookFeedService,
+  ) {}
 
   @ApiOperation({ summary: 'Submit a limit order' })
   @ApiResponse({ status: 201, description: 'Trades made by this order, empty if it just waits in the book' })
@@ -49,11 +53,13 @@ export class OrdersController {
   @ApiResponse({ status: 504, description: 'No answer from that server, the result is unknown' })
   @Post()
   @UseGuards(OrderRateLimitGuard)
-  submit(@Body() dto: SubmitOrderDto, @Request() req: AuthenticatedRequest) {
+  async submit(@Body() dto: SubmitOrderDto, @Request() req: AuthenticatedRequest) {
     // Only new orders are checked. If an instrument leaves the list, its old
     // orders can still be seen and cancelled
     if (!this.isListed(dto.instrument)) throw new BadRequestException('Такого інструмента нема');
-    return runOnOwner(req, () => this.orders.submitOrder(dto, req.user.userId));
+    const trades = await runOnOwner(req, () => this.orders.submitOrder(dto, req.user.userId));
+    this.feed.walletChanged(req.user.userId); // the order reserves funds
+    return trades;
   }
 
   @ApiOperation({ summary: 'My waiting orders and last 100 finished ones' })
@@ -91,7 +97,8 @@ export class OrdersController {
   @ApiResponse({ status: 429, description: 'Too many cancels' })
   @Delete(':id')
   @UseGuards(OrderRateLimitGuard)
-  cancel(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
-    return runOnOwner(req, () => this.orders.cancelOrder(id, req.user.userId));
+  async cancel(@Param('id', ParseUUIDPipe) id: string, @Request() req: AuthenticatedRequest) {
+    await runOnOwner(req, () => this.orders.cancelOrder(id, req.user.userId));
+    this.feed.walletChanged(req.user.userId); // its funds are free again
   }
 }

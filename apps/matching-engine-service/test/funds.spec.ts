@@ -30,7 +30,8 @@ describe('funds', () => {
   let lock: RedisLockService;
   let ownership: InstrumentOwnershipService;
   let orders: OrdersService;
-  const settlement = { balances: jest.fn(async (userId: string) => void (await start(userId))) };
+  let funds: FundsService;
+  const settlement = { open: jest.fn(async (userId: string) => void (await start(userId))) };
   // unique: the owner of an instrument is written to the shared Redis
   const [ABC, XYZ] = ['A', 'X'].map((c) => `${c}${randomUUID().slice(0, 8).toUpperCase()}`);
 
@@ -51,12 +52,13 @@ describe('funds', () => {
       create table ${schema}.starting_funds ("userId" varchar primary key)`);
     lock = new RedisLockService();
     ownership = new InstrumentOwnershipService(lock, db);
+    funds = new FundsService(settlement as unknown as WalletService, db);
     orders = new OrdersService(
       db.getRepository(Order),
       new OrderBookService(),
       { publish: () => undefined, publishTrades: () => undefined } as unknown as BookFeedService,
       ownership,
-      new FundsService(settlement as unknown as WalletService),
+      funds,
     );
   });
   afterAll(async () => {
@@ -136,6 +138,18 @@ describe('funds', () => {
     await send(bob, 'sell', 80, 10);
     const [trade] = await send(alice, 'buy', 100, 10); // was ready to pay 1000, paid 800
 
+    // the wallet page shows the same numbers as the check below
+    const shown = async (who: string) =>
+      Object.fromEntries(
+        (await funds.list(who)).map((f) => [f.asset, `${f.available}+${f.reserved}=${f.balance}`]),
+      );
+    await send(alice, 'buy', 2, 50);
+    expect(await shown(alice)).toEqual({ $CASH: '100+100=200', [ABC]: '20+0=20', [XYZ]: '10+0=10' });
+    await cancelAll(alice);
+    await send(bob, 'sell', 900, 3, XYZ);
+    expect(await shown(bob)).toEqual({ $CASH: '1800+0=1800', [ABC]: '0+0=0', [XYZ]: '7+3=10' });
+    await cancelAll(bob);
+
     // not settled: the wallets still show 1000, but alice has 200 and 20 pieces
     const check = async () => {
       await expect(send(alice, 'buy', 1, 201)).rejects.toThrow('доступно 200');
@@ -176,12 +190,17 @@ describe('funds', () => {
   });
 
   it('asks settlement for the starting funds of a new user', async () => {
-    const newUser = randomUUID();
+    const [buyer, visitor] = [randomUUID(), randomUUID()];
 
-    await expect(send(newUser, 'buy', 1, 1000)).resolves.toEqual([]);
+    await expect(send(buyer, 'buy', 1, 1000)).resolves.toEqual([]);
+    expect(await funds.list(visitor)).toContainEqual({
+      asset: '$CASH',
+      balance: '1000',
+      available: '1000',
+      reserved: '0',
+    });
 
-    expect(settlement.balances).toHaveBeenCalledTimes(1);
-    expect(settlement.balances).toHaveBeenCalledWith(newUser);
+    expect(settlement.open.mock.calls).toEqual([[buyer], [visitor]]);
   });
 
   it('says "try again" when the wallets cannot be read, and saves nothing', async () => {

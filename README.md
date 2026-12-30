@@ -118,6 +118,9 @@ order (HTTP)
   -> WebSocket         the wallet page loads the new balance
 ```
 
+A new or cancelled order also makes the wallet page load again: it changes what is
+reserved.
+
 ## Order book consistency
 
 There is a single writer: only one engine works with an instrument at a time. It
@@ -206,7 +209,8 @@ Before an order is saved, the engine counts what the user can still spend:
 available = wallet - waiting orders +/- trades which are not settled yet
 ```
 
-If it is not enough, the answer is 409 and nothing is saved.
+If it is not enough, the answer is 409 and nothing is saved. The wallet page shows
+available and reserved funds, counted by the same query.
 
 - A buy order reserves price × quantity of money, a sell order the instrument
   itself. If a buy order trades for a better price, the difference is free at once.

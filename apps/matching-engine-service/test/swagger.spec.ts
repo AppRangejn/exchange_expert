@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 import { AuthController } from '../src/auth/auth.controller';
 import { AuthLimitService } from '../src/auth/auth-limit.service';
 import { AuthService } from '../src/auth/auth.service';
+import { BookFeedService } from '../src/live-book/book-feed.service';
 import { OrderRateLimitGuard } from '../src/orders/order-rate-limit.guard';
 import { OrdersController } from '../src/orders/orders.controller';
 import { OrdersService } from '../src/orders/orders.service';
@@ -17,6 +18,7 @@ describe('API description', () => {
         { provide: AuthService, useValue: {} },
         { provide: AuthLimitService, useValue: {} },
         { provide: OrdersService, useValue: {} },
+        { provide: BookFeedService, useValue: {} },
       ],
     })
       .overrideGuard(OrderRateLimitGuard)

@@ -1,4 +1,5 @@
 import { SubmitOrderDto } from '../src/orders/dto/submit-order.dto';
+import { BookFeedService } from '../src/live-book/book-feed.service';
 import { OrdersController } from '../src/orders/orders.controller';
 import { OrdersService } from '../src/orders/orders.service';
 
@@ -6,7 +7,11 @@ describe('list of instruments', () => {
   afterEach(() => delete process.env.INSTRUMENTS);
 
   const submitOrder = jest.fn(async () => []);
-  const start = () => new OrdersController({ submitOrder } as unknown as OrdersService);
+  const start = () =>
+    new OrdersController(
+      { submitOrder } as unknown as OrdersService,
+      { walletChanged: () => undefined } as unknown as BookFeedService,
+    );
   const send = async (controller: OrdersController, instrument: string) => {
     submitOrder.mockClear();
     const dto: SubmitOrderDto = { instrument, side: 'buy', price: 1, quantity: 1 };

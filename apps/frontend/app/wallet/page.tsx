@@ -20,8 +20,10 @@ export default function WalletPage() {
     );
   }
 
-  const cash = balances?.find((b) => b.asset === CASH);
-  const instruments = balances?.filter((b) => b.asset !== CASH) ?? [];
+  // money first, the rest keeps its order
+  const rows = [...(balances ?? [])].sort(
+    (a, b) => Number(b.asset === CASH) - Number(a.asset === CASH),
+  );
 
   return (
     <main className="narrow">
@@ -33,25 +35,31 @@ export default function WalletPage() {
       ) : (
         <>
           <div className="card">
-            <b>Гроші: {cash ? short(cash.balance) : 0}</b>
+            <table>
+              <thead>
+                <tr>
+                  <th />
+                  <th className="num">Доступно</th>
+                  <th className="num">Заброньовано</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((b) => (
+                  <tr key={b.asset}>
+                    <td>{b.asset === CASH ? <b>Гроші</b> : b.asset}</td>
+                    <td className="num">{short(b.available)}</td>
+                    <td className="num">{short(b.reserved)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-          <div className="card">
-            <h3>Інструменти</h3>
-            {instruments.length === 0 ? (
-              <p className="muted">Порожньо</p>
-            ) : (
-              <table>
-                <tbody>
-                  {instruments.map((b) => (
-                    <tr key={b.asset}>
-                      <td>{b.asset}</td>
-                      <td className="num">{short(b.balance)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
+          <p className="muted">
+            <small>
+              Заброньоване чекає у відкритих <Link href="/my-orders">заявках</Link>. Скасуйте
+              заявку, і воно знову стане доступним.
+            </small>
+          </p>
           <p className="muted">
             <small>
               Кожен починає з 1 000 000 грошей, 1000 AAPL, 1000 TSLA і 10 BTC. Кошти тестові.

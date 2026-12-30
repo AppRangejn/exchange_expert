@@ -4,7 +4,7 @@ import {
   Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { EntityManager } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { Order } from '../database/entities/order.entity';
 import { WalletService } from '../wallet/wallet.service';
 
@@ -20,39 +20,59 @@ export class NoStartingFundsException extends ServiceUnavailableException {
 }
 
 /**
- * What the user can still spend of one asset ($2), counted from what is saved:
+ * What the user $1 has of every asset, counted from what is saved:
  *
- *   wallet - reserved by waiting orders +/- trades which are not settled yet
+ *   available = wallet - reserved by waiting orders +/- trades not settled yet
  *
  * There is no separate number for reserved funds, so nothing can get out of
  * step: a cancelled order stops reserving by itself. It is one statement, so it
  * sees one moment: a trade is counted either as not settled or in the wallet.
  */
-const AVAILABLE = `
+const FUNDS = `
   with unsettled as (
-    select case when $2 = '${CASH}' then -price * quantity else quantity end as amount
-    from trades t
-    where "buyerId" = $1 and not settled and $2 in ('${CASH}', instrument)
+    select instrument, price * quantity as money, quantity, true as bought
+    from trades t where "buyerId" = $1 and not settled
       and not exists (select 1 from settled_trades s where s."tradeId" = t.id)
     union all
-    select case when $2 = '${CASH}' then price * quantity else -quantity end
-    from trades t
-    where "sellerId" = $1 and not settled and $2 in ('${CASH}', instrument)
+    select instrument, price * quantity, quantity, false
+    from trades t where "sellerId" = $1 and not settled
       and not exists (select 1 from settled_trades s where s."tradeId" = t.id)
-  ), reserved as (
-    select case when side = 'buy' then price * "remainingQuantity" else "remainingQuantity" end as amount
-    from orders
-    where "ownerId" = $1 and status in ('open', 'partially_filled')
-      and $2 = case when side = 'buy' then '${CASH}' else instrument end
-  ), total as (
-    select coalesce((select balance from wallets where "userId" = $1 and asset = $2), 0)
-         - coalesce((select sum(amount) from reserved), 0)
-         + coalesce((select sum(amount) from unsettled), 0) as available
+  ), changes (asset, available, reserved) as (
+    select asset, balance, 0 from wallets where "userId" = $1
+    union all
+    select '${CASH}', case when bought then -money else money end, 0 from unsettled
+    union all
+    select instrument, case when bought then quantity else -quantity end, 0 from unsettled
+    union all
+    select '${CASH}', -price * "remainingQuantity", price * "remainingQuantity" from orders
+    where "ownerId" = $1 and side = 'buy' and status in ('open', 'partially_filled')
+    union all
+    select instrument, -"remainingQuantity", "remainingQuantity" from orders
+    where "ownerId" = $1 and side = 'sell' and status in ('open', 'partially_filled')
+  ), funds as (
+    select asset, sum(available) as available, sum(reserved) as reserved from changes group by asset
+  )`;
+
+const LIST = `${FUNDS}
+  select asset, trim_scale(available + reserved)::text as balance,
+         trim_scale(available)::text as available, trim_scale(reserved)::text as reserved
+  from funds order by asset`;
+
+const CHECK = `${FUNDS}, one as (
+    select coalesce((select available from funds where asset = $2), 0) as available
   )
   select exists (select 1 from starting_funds where "userId" = $1) as started,
          available >= $3::numeric * $4::numeric as enough,
          trim_scale(greatest(available, 0))::text as available
-  from total`;
+  from one`;
+
+// amounts are texts: JavaScript numbers would round them
+export interface Funds {
+  asset: string; // "$CASH" is money
+  balance: string; // available + reserved
+  available: string;
+  reserved: string; // by waiting orders
+}
 
 interface Answer {
   started: boolean;
@@ -68,7 +88,22 @@ interface Answer {
 export class FundsService {
   private readonly logger = new Logger(FundsService.name);
 
-  constructor(private readonly wallet: WalletService) {}
+  constructor(
+    private readonly wallet: WalletService,
+    private readonly dataSource: DataSource,
+  ) {}
+
+  // for the wallet page, by the same rules as the check of an order
+  list(userId: string): Promise<Funds[]> {
+    return this.withStartingFunds(userId, async () => {
+      const [{ started }] = await this.dataSource.query(
+        'select exists (select 1 from starting_funds where "userId" = $1) as started',
+        [userId],
+      );
+      if (!started) throw new NoStartingFundsException();
+      return this.dataSource.query(LIST, [userId]);
+    });
+  }
 
   // Must run in the transaction which saves the order, before anything is saved
   async check(db: EntityManager, order: Order): Promise<void> {
@@ -80,7 +115,7 @@ export class FundsService {
       // Those of one user wait for each other here, until the commit
       await db.query('select pg_advisory_xact_lock($1, hashtext($2))', [USER_LOCK, order.ownerId]);
       // a buy order needs its own price, even if it will trade for less
-      [answer] = await db.query(AVAILABLE, [
+      [answer] = await db.query(CHECK, [
         order.ownerId,
         asset,
         order.quantity,
@@ -104,7 +139,7 @@ export class FundsService {
       return await work();
     } catch (err) {
       if (!(err instanceof NoStartingFundsException)) throw err;
-      await this.wallet.balances(userId); // settlement gives them on the first look
+      await this.wallet.open(userId);
       return work();
     }
   }

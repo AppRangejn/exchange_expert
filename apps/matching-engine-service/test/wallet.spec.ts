@@ -1,5 +1,6 @@
 import { Socket } from 'socket.io';
 import { BookFeedService } from '../src/live-book/book-feed.service';
+import { FundsService } from '../src/orders/funds.service';
 import { WalletTicketService } from '../src/wallet/wallet-ticket.service';
 import { WalletController } from '../src/wallet/wallet.controller';
 import { WalletGateway } from '../src/wallet/wallet.gateway';
@@ -11,7 +12,8 @@ describe('wallet', () => {
   useTestKeys();
   const tickets = new WalletTicketService();
   const gateway = new WalletGateway(tickets, {} as unknown as BookFeedService);
-  const controller = new WalletController(new WalletService(), tickets);
+  const wallet = new WalletService();
+  const controller = new WalletController({} as FundsService, tickets);
   const alice = { user: { userId: 'alice' } };
   const client = () => ({ join: jest.fn() }) as unknown as Socket;
   const realFetch = global.fetch;
@@ -38,14 +40,14 @@ describe('wallet', () => {
     expect(socket.join).not.toHaveBeenCalled();
   });
 
-  it('asks settlement only for the user of the token', async () => {
+  it('opens the wallet of the given user in settlement', async () => {
     const fetchMock = jest.fn(async (url: string) => {
       void url;
       return new Response('[]');
     });
     global.fetch = fetchMock as unknown as typeof fetch;
 
-    await controller.balances(alice);
+    await wallet.open('alice');
 
     expect(fetchMock.mock.calls[0][0]).toMatch(/\/wallets\/alice$/);
   });
@@ -57,7 +59,7 @@ describe('wallet', () => {
       async () => Promise.reject(new Error('timeout')),
     ]) {
       global.fetch = fail as unknown as typeof fetch;
-      await expect(controller.balances(alice)).rejects.toMatchObject({ status: 503 });
+      await expect(wallet.open('alice')).rejects.toMatchObject({ status: 503 });
     }
   });
 });

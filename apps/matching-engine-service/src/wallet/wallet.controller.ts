@@ -1,9 +1,9 @@
 import { Controller, Get, HttpCode, Post, Request, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Funds, FundsService } from '../orders/funds.service';
 import { ReadRateLimitGuard } from '../orders/read-rate-limit.guard';
 import { WalletTicketService } from './wallet-ticket.service';
-import { Balance, WalletService } from './wallet.service';
 
 interface AuthenticatedRequest {
   user: { userId: string };
@@ -18,16 +18,16 @@ interface AuthenticatedRequest {
 @UseGuards(JwtAuthGuard, ReadRateLimitGuard)
 export class WalletController {
   constructor(
-    private readonly wallet: WalletService,
+    private readonly funds: FundsService,
     private readonly tickets: WalletTicketService,
   ) {}
 
   @ApiOperation({ summary: 'My money and instruments' })
-  @ApiResponse({ status: 200, description: 'List of asset and balance, "$CASH" is money' })
-  @ApiResponse({ status: 503, description: 'Settlement is not reachable' })
+  @ApiResponse({ status: 200, description: 'List of asset, balance, available and reserved. "$CASH" is money' })
+  @ApiResponse({ status: 503, description: 'The wallet cannot be read now' })
   @Get()
-  balances(@Request() req: AuthenticatedRequest): Promise<Balance[]> {
-    return this.wallet.balances(req.user.userId);
+  balances(@Request() req: AuthenticatedRequest): Promise<Funds[]> {
+    return this.funds.list(req.user.userId);
   }
 
   @ApiOperation({ summary: 'One-time ticket for "watch-wallet" over socket.io' })

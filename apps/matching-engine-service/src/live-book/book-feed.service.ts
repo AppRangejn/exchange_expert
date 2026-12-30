@@ -5,7 +5,7 @@ import { createRedis } from '../redis/create-redis';
 const CHANNEL = 'book-feed';
 const TRADES_CHANNEL = 'trade-feed';
 const RETRY_MS = 1000;
-// published by settlement-service (trade-consumer.service.ts)
+// also published by settlement-service (trade-consumer.service.ts)
 const WALLET_CHANNEL = 'wallet-feed';
 
 // store and announce as one step, and never let an older book replace a newer one
@@ -67,6 +67,13 @@ export class BookFeedService implements OnApplicationShutdown {
     this.client
       .publish(TRADES_CHANNEL, JSON.stringify({ instrument, trades }))
       .catch((err: Error) => this.logger.warn(`Cannot publish trades: ${err.message}`));
+  }
+
+  // the open wallet pages of this user load it again
+  walletChanged(userId: string): void {
+    this.client
+      .publish(WALLET_CHANNEL, JSON.stringify({ userIds: [userId] }))
+      .catch((err: Error) => this.logger.warn(`Cannot announce a wallet: ${err.message}`));
   }
 
   async latest(instrument: string): Promise<BookDepth | null> {

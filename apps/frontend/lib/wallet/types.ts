@@ -1,4 +1,5 @@
 export interface Balance {
   asset: string;
-  balance: string;
+  available: string;
+  reserved: string; // by waiting orders
 }

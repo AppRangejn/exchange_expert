@@ -7,6 +7,7 @@ export class LedgerEntry {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
+  // or the id of the starting funds
   @Column('uuid')
   tradeId: string;
 

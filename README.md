@@ -191,6 +191,13 @@ The queue may deliver a trade twice, but the money moves once:
 
 A message which can't be read goes to the `trades-dead` stream.
 
+**Starting funds:** every user gets 1,000,000 of money, 1,000 AAPL, 1,000 TSLA and
+10 BTC, so there is something to buy with and something to sell. Settlement gives
+them when the user opens the wallet, or before the first trade of the user is
+settled. The user ID is the primary key of `starting_funds`, so nobody gets them
+twice. In the ledger they come from the account `$BANK`, so every asset still sums
+to zero.
+
 **Reconciliation:** `http://localhost:3002/trades/reconciliation`, or for one
 period add `?from=2026-01-01&to=2026-02-01`. It compares price × quantity of the
 trades with the money that really moved, and wallets with the ledger. It also

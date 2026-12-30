@@ -1,17 +1,23 @@
 import { Injectable } from '@nestjs/common';
-import { DataSource, EntityManager } from 'typeorm';
+import { DataSource } from 'typeorm';
 import { SettleTradeDto } from './dto/settle-trade.dto';
 import { CASH } from '../database/entities/wallet.entity';
+import { move } from '../wallets/move';
+import { StartingFundsService } from '../wallets/starting-funds.service';
 
 @Injectable()
 export class TradesService {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly startingFunds: StartingFundsService,
+  ) {}
 
   /**
    * Moves money and instrument between two wallets, exactly once per trade.
    * Returns false if this trade was settled before.
    */
-  settle(trade: SettleTradeDto): Promise<boolean> {
+  async settle(trade: SettleTradeDto): Promise<boolean> {
+    await this.startingFunds.giveOnce(trade.buyerId, trade.sellerId);
     return this.dataSource.transaction(async (manager) => {
       // if the id is already there nothing is inserted; a parallel copy of the
       // same event waits here until we commit
@@ -43,32 +49,11 @@ export class TradesService {
       // same order in every transaction, so two trades cannot deadlock
       moves.sort((a, b) => `${a[0]}${a[1]}`.localeCompare(`${b[0]}${b[1]}`));
       for (const [userId, asset, sign] of moves) {
-        await this.move(manager, trade, userId, asset, sign);
+        // money is price * quantity, an instrument is just the quantity
+        const price = asset === CASH ? trade.price : '1';
+        await move(manager, trade.tradeId, userId, asset, [trade.quantity, price], sign);
       }
       return true;
     });
-  }
-
-  // the database does the arithmetic: exact decimals, no float rounding
-  private async move(
-    manager: EntityManager,
-    trade: SettleTradeDto,
-    userId: string,
-    asset: string,
-    sign: 1 | -1,
-  ): Promise<void> {
-    // money is price * quantity, an instrument is just the quantity
-    const value = asset === CASH ? [trade.quantity, trade.price] : [trade.quantity, '1'];
-    await manager.query(
-      `with entry as (
-         insert into ledger_entries ("tradeId", "userId", asset, amount)
-         values ($1, $2, $3, $4::numeric * $5::numeric * $6::int)
-         returning amount
-       )
-       insert into wallets ("userId", asset, balance)
-       select $2, $3, amount from entry
-       on conflict ("userId", asset) do update set balance = wallets.balance + excluded.balance`,
-      [trade.tradeId, userId, asset, ...value, sign],
-    );
   }
 }

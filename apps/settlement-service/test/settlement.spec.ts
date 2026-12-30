@@ -5,13 +5,16 @@ import { DataSource } from 'typeorm';
 import { SettleTradeDto } from '../src/trades/dto/settle-trade.dto';
 import { LedgerEntry } from '../src/database/entities/ledger-entry.entity';
 import { SettledTrade } from '../src/database/entities/settled-trade.entity';
+import { StartingFunds } from '../src/database/entities/starting-funds.entity';
 import { Wallet } from '../src/database/entities/wallet.entity';
 import { ReconciliationService } from '../src/reconciliation/reconciliation.service';
 import { DEAD_STREAM, TRADE_INSTRUMENTS, tradeStream } from '../src/trades/queue-names';
 import { TradeConsumerService } from '../src/trades/trade-consumer.service';
 import { TradesService } from '../src/trades/trades.service';
+import { BANK, StartingFundsService } from '../src/wallets/starting-funds.service';
 import { WalletsController } from '../src/wallets/wallets.controller';
 import { InitialTables1798540000000 } from '../src/database/migrations/1798540000000-initial-tables';
+import { StartingFunds1798570000000 } from '../src/database/migrations/1798570000000-starting-funds';
 import { connectAndMigrate } from '../src/database/run-migrations';
 
 // needs real Postgres and Redis: docker compose up -d exchange-db redis
@@ -30,6 +33,7 @@ describe('settlement', () => {
   let admin: DataSource;
   let dataSource: DataSource;
   let service: TradesService;
+  let startingFunds: StartingFundsService;
   let reconciliation: ReconciliationService;
 
   beforeAll(async () => {
@@ -39,8 +43,8 @@ describe('settlement', () => {
       ...connection,
       schema,
       extra: { options: `-c search_path=${schema},public` },
-      entities: [Wallet, LedgerEntry, SettledTrade],
-      migrations: [InitialTables1798540000000],
+      entities: [Wallet, LedgerEntry, SettledTrade, StartingFunds],
+      migrations: [InitialTables1798540000000, StartingFunds1798570000000],
       installExtensions: false,
     });
     // the table of the engine, only the columns which reconciliation reads
@@ -49,7 +53,8 @@ describe('settlement', () => {
          id uuid primary key, instrument varchar, "buyerId" varchar, "sellerId" varchar,
          price numeric(18,2), quantity numeric(18,8), "executedAt" timestamptz not null)`,
     );
-    service = new TradesService(dataSource);
+    startingFunds = new StartingFundsService(dataSource);
+    service = new TradesService(dataSource, startingFunds);
     reconciliation = new ReconciliationService(dataSource);
   });
   afterAll(async () => {
@@ -73,6 +78,7 @@ describe('settlement', () => {
     const rows = await dataSource.getRepository(Wallet).findBy({ userId });
     return Object.fromEntries(rows.map((w) => [w.asset, Number(w.balance)]));
   };
+  const START = { $CASH: 1_000_000, AAPL: 1000, TSLA: 1000, BTC: 10 };
 
   it('moves money and instrument exactly once, even if the event repeats', async () => {
     const [bob, alice] = [randomUUID(), randomUUID()];
@@ -84,8 +90,8 @@ describe('settlement', () => {
 
     expect(first.filter(Boolean)).toHaveLength(1);
     expect(later).toBe(false);
-    expect(await balances(bob)).toEqual({ $CASH: -30.03, ABC: 0.3 });
-    expect(await balances(alice)).toEqual({ $CASH: 30.03, ABC: -0.3 });
+    expect(await balances(bob)).toEqual({ ...START, $CASH: 999_969.97, ABC: 0.3 });
+    expect(await balances(alice)).toEqual({ ...START, $CASH: 1_000_030.03, ABC: -0.3 });
   });
 
   it('adds up many parallel trades without losing any', async () => {
@@ -98,20 +104,41 @@ describe('settlement', () => {
     );
     await service.settle(trade(bob, alice));
 
-    expect(await balances(bob)).toEqual({ $CASH: -30.03, ABC: 0.3 });
+    expect(await balances(bob)).toEqual({ ...START, $CASH: 999_969.97, ABC: 0.3 });
   });
 
   it('shows a wallet only its own balances', async () => {
     const [buyer, seller] = [randomUUID(), randomUUID()];
     await service.settle(trade(buyer, seller));
-    const wallets = new WalletsController(dataSource.getRepository(Wallet));
+    const wallets = new WalletsController(dataSource.getRepository(Wallet), startingFunds);
 
     const mine = await wallets.balances(buyer);
 
-    expect(mine.map((b) => [b.asset, Number(b.balance)])).toEqual([
-      ['$CASH', -30.03],
-      ['ABC', 0.3],
+    expect(Object.fromEntries(mine.map((b) => [b.asset, Number(b.balance)]))).toEqual({
+      ...START,
+      $CASH: 999_969.97,
+      ABC: 0.3,
+    });
+  });
+
+  it('gives the starting funds once, also when asked many times at once', async () => {
+    const [bob, alice] = [randomUUID(), randomUUID()];
+    const wallets = new WalletsController(dataSource.getRepository(Wallet), startingFunds);
+    // bob traded before there were starting funds
+    const noFunds = { giveOnce: async () => undefined } as unknown as StartingFundsService;
+    await new TradesService(dataSource, noFunds).settle(trade(bob, randomUUID()));
+
+    await Promise.all([
+      ...Array.from({ length: 10 }, () => wallets.balances(alice)),
+      service.settle({ ...trade(alice, randomUUID()), quantity: '1.00000000', price: '100.00' }),
+      startingFunds.giveOnce(bob, alice, bob),
     ]);
+
+    expect(await balances(alice)).toEqual({ ...START, $CASH: 999_900, ABC: 1 });
+    expect(await balances(bob)).toEqual({ ...START, $CASH: 999_969.97, ABC: 0.3 });
+    // what the users have got is missing in the bank
+    const [{ given }] = await dataSource.query('select count(*)::int as given from starting_funds');
+    expect((await balances(BANK)).AAPL).toBe(-1000 * given);
   });
 
   // what the engine would have: a row for every trade which is settled already

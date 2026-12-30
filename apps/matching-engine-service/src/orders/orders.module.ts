@@ -7,11 +7,12 @@ import { OrderBookModule } from '../order-book/order-book.module';
 import { OrderRateLimitGuard } from './order-rate-limit.guard';
 import { OrdersController } from './orders.controller';
 import { OrdersService } from './orders.service';
+import { ReadRateLimitGuard } from './read-rate-limit.guard';
 
 @Module({
   imports: [TypeOrmModule.forFeature([Order]), OrderBookModule, BookFeedModule, LocksModule],
   controllers: [OrdersController],
-  providers: [OrdersService, OrderRateLimitGuard],
+  providers: [OrdersService, OrderRateLimitGuard, ReadRateLimitGuard],
   exports: [OrdersService], // the websocket gateway reads the book through it
 })
 export class OrdersModule {}

@@ -1,4 +1,5 @@
 import { Test } from '@nestjs/testing';
+import { WebSocket } from 'ws';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { BookFeedService } from '../src/live-book/book-feed.service';
 import { TradeRecord } from '../src/database/entities/trade.entity';
@@ -27,10 +28,16 @@ describe.each([
     const app = module.createNestApplication({ logger: false });
     await app.listen(0, '127.0.0.1');
 
-    // the first answer of socket.io: "0" and JSON with the settings which the
+    // the first message of socket.io: "0" and JSON with the settings which the
     // browser will use
-    const res = await fetch(`${await app.getUrl()}/socket.io/?EIO=4&transport=polling`);
-    const { pingInterval, pingTimeout } = JSON.parse((await res.text()).slice(1));
+    const url = (await app.getUrl()).replace('http', 'ws');
+    const socket = new WebSocket(`${url}/socket.io/?EIO=4&transport=websocket`);
+    const first = await new Promise<string>((resolve, reject) => {
+      socket.once('message', (data) => resolve(String(data)));
+      socket.once('error', reject);
+    });
+    const { pingInterval, pingTimeout } = JSON.parse(first.slice(1));
+    socket.close();
     await app.close();
 
     // the page gives up when no ping comes for this long

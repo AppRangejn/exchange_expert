@@ -5,6 +5,7 @@ import { AuthService } from '../src/auth/auth.service';
 import { OrderRateLimitGuard } from '../src/orders/order-rate-limit.guard';
 import { OrdersController } from '../src/orders/orders.controller';
 import { OrdersService } from '../src/orders/orders.service';
+import { ReadRateLimitGuard } from '../src/orders/read-rate-limit.guard';
 import { buildDocument } from '../src/swagger';
 
 describe('API description', () => {
@@ -19,6 +20,8 @@ describe('API description', () => {
       ],
     })
       .overrideGuard(OrderRateLimitGuard)
+      .useValue({})
+      .overrideGuard(ReadRateLimitGuard)
       .useValue({})
       .compile();
     const app = module.createNestApplication();

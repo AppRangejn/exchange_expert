@@ -1,6 +1,7 @@
 import { Controller, Get, HttpCode, Post, Request, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ReadRateLimitGuard } from '../orders/read-rate-limit.guard';
 import { WalletTicketService } from './wallet-ticket.service';
 import { Balance, WalletService } from './wallet.service';
 
@@ -12,8 +13,9 @@ interface AuthenticatedRequest {
 @ApiTags('wallet')
 @ApiBearerAuth()
 @ApiResponse({ status: 401, description: 'No token or it has expired' })
+@ApiResponse({ status: 429, description: 'Too many reads' })
 @Controller('wallet')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, ReadRateLimitGuard)
 export class WalletController {
   constructor(
     private readonly wallet: WalletService,

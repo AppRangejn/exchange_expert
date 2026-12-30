@@ -21,6 +21,7 @@ import {
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OrdersService } from './orders.service';
 import { OrderRateLimitGuard } from './order-rate-limit.guard';
+import { ReadRateLimitGuard } from './read-rate-limit.guard';
 import { SubmitOrderDto } from './dto/submit-order.dto';
 import { IncomingRequest, runOnOwner } from '../forwarding/owner-forwarder';
 import { INSTRUMENT_PATTERN } from '../order-book/instrument';
@@ -52,7 +53,9 @@ export class OrdersController {
 
   @ApiOperation({ summary: 'My waiting orders and last 100 finished ones' })
   @ApiResponse({ status: 200, description: 'Newest first' })
+  @ApiResponse({ status: 429, description: 'Too many reads' })
   @Get()
+  @UseGuards(ReadRateLimitGuard)
   listOwn(@Request() req: AuthenticatedRequest) {
     return this.orders.listOwn(req.user.userId);
   }
@@ -63,7 +66,9 @@ export class OrdersController {
   @ApiResponse({ status: 400, description: 'Bad instrument' })
   @ApiResponse({ status: 503, description: 'The server of this instrument is not reachable, try again' })
   @ApiResponse({ status: 504, description: 'No answer from that server, the result is unknown' })
+  @ApiResponse({ status: 429, description: 'Too many reads' })
   @Get('book')
+  @UseGuards(ReadRateLimitGuard)
   getDepth(@Query('instrument') instrument: string, @Request() req: AuthenticatedRequest) {
     if (!INSTRUMENT_PATTERN.test(instrument ?? '')) {
       throw new BadRequestException('Bad instrument');

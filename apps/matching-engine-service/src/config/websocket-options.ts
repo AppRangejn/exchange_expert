@@ -37,6 +37,11 @@ export const WEBSOCKET_OPTIONS = {
     req: IncomingMessage,
     answer: (err: string | null | undefined, allowed: boolean) => void,
   ) => answer(null, isOurWebsite(req.headers)),
+  // no long polling: nginx limits the number of open connections, and a polling
+  // client does not keep one. The website uses only websocket
+  transports: ['websocket' as const],
+  // clients send only a name of an instrument or a ticket, the default is 1 MB
+  maxHttpBufferSize: 4096,
   pingInterval: 5000,
   pingTimeout: 5000,
 };

@@ -1,7 +1,8 @@
 import { Socket } from 'socket.io';
 
-// subscribing needs no login and costs database queries, so one connection can
-// do it only so often. The website asks once, and every 2 s while unanswered
+// subscribing to a book or a wallet costs a query to the database or to Redis, so
+// one connection can do it only so often. The website asks once, and for a book
+// every 2 s while unanswered
 const SUBSCRIBE_LIMIT = 20;
 const SUBSCRIBE_WINDOW_MS = 10_000;
 

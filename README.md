@@ -240,8 +240,13 @@ owner, the queue gets only finished trades.
 - Other sites cannot call the API or open the WebSocket from a browser.
 - Input is checked everywhere: price from 0.01 to 1,000,000,000, quantity up to
   10,000,000.
-- One user can send 10 orders and 10 cancels per second, and have 100 waiting
-  orders.
+- One user can send 10 orders and 10 cancels per second, have 100 waiting orders
+  and read own orders, a book or the wallet 30 times a second
+  (`READ_RATE_LIMIT`).
+- The live book needs no login, so nginx keeps at most 200 open WebSockets from
+  one address and 2,000 in total, above that the answer is 429. Long polling is
+  switched off. One connection can subscribe 20 times in 10 seconds, and a message
+  from a client can be at most 4 KB.
 - Logs are JSON, one trace ID goes from the order to the money movement.
 - `/metrics` and `/status` of the engines and settlement, Swagger and
   reconciliation need no login, so they are reachable only from the same computer:
@@ -315,6 +320,7 @@ These were found later, while testing the changes.
 | 44 | A hidden form on another site could log the user in to the account of somebody else, and the next orders went there | Changes are accepted only from our own pages | `middleware.spec.ts` |
 | 45 | Another site could show the exchange in a frame, call the API and open the WebSocket | Security headers, no CORS, a check of `Origin` | `middleware.spec.ts`, `websocket-origin.spec.ts` |
 | 46 | Anybody on the network could read the metrics, the API description, the state of the services and the reconciliation, which reads the whole history | These are reachable only from the same computer | steps below |
+| 47 | Anybody could open any number of WebSockets without a login, and a user could read without a limit | Limits in nginx and in the engines | `read-limit.spec.ts`, steps below |
 
 ### How to reproduce
 
@@ -355,6 +361,9 @@ Where the table names a test, the test repeats the problem. The rest is here.
   `http://<address of this computer>:3002/trades/reconciliation` and
   `http://<address of this computer>:3001/metrics`. Before the fix both answered,
   now the first does not connect and the second is 404.
+- **47**: open more than 200 WebSockets to
+  `ws://localhost:3001/socket.io/?EIO=4&transport=websocket`. Before the fix all of
+  them were accepted, now the next ones get 429.
 
 ## Chaos test
 

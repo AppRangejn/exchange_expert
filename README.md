@@ -215,6 +215,12 @@ The queue may deliver a trade twice, but the money moves once:
 
 A message which can't be read goes to the `trades-dead` stream.
 
+**Lost trades.** Redis can lose its data, or a message can be broken. So once a minute
+the engines look for trades which were sent more than 5 minutes ago and are still not
+settled. If nothing waits in the queue of that instrument, they are sent again with the
+data from PostgreSQL. A trade which was settled after all changes nothing, see point 3.
+While settlement is stopped, its trades wait in the queue and are not sent again.
+
 **Starting funds:** every user gets 1,000,000 of money, 1,000 AAPL, 1,000 TSLA and
 10 BTC, so there is something to buy with and something to sell. Settlement gives
 them when the user opens the wallet, or before the first trade of the user is
@@ -417,6 +423,7 @@ These were found later, while testing the changes.
 | 54 | Settled trades stayed in the queue forever, until the memory is full | Removed after an hour, unfinished ones stay | `settlement.spec.ts` |
 | 55 | With its memory full Redis refused `XGROUP CREATE`, which settlement called before every read, so the queue could never be emptied | The group is created only when it is missing | steps below |
 | 56 | With a frozen database orders waited without a limit. The user saw "no answer", and the order was saved later | A limit for the queue and for every query | `instrument-queue.spec.ts`, `frozen-database.spec.ts`, steps below |
+| 57 | If Redis lost its data or a message was broken, the trade was never settled | The engines find such trades and send them again | `lost-trades.spec.ts` |
 
 ### How to reproduce
 
@@ -523,6 +530,8 @@ accepted and 1472 are in the database.
 These failures were also checked, and the system works after each of them:
 
 - the engine and settlement were killed with 2,000 trades in the queue;
+- Redis lost all its data with 9 trades in the queue, and one message was broken: the
+  engines sent these trades again, and each was settled once;
 - under load, one after another: Redis was frozen for 7 seconds, then killed,
   settlement was killed, an engine was stopped normally, PostgreSQL was killed.
 

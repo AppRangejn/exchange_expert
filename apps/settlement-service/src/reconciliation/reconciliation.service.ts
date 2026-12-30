@@ -20,7 +20,7 @@ export interface Reconciliation extends Totals {
 const SETTLE_WITHIN_MS = 60_000;
 
 /**
- * Checks that trades and money agree. The check is heavy and open to anybody, so
+ * Checks that trades and money agree. The check is heavy and needs no login, so
  * only one runs at a time, or settlement and the wallets wait for the database.
  */
 @Injectable()

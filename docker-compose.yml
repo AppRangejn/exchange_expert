@@ -115,7 +115,9 @@ services:
     restart: on-failure
     depends_on: *needs-keys
     ports:
-      - '3002:3002'
+      # only for this computer: /status, /metrics, /docs and reconciliation
+      # need no login
+      - '127.0.0.1:3002:3002'
 
   frontend:
     logging: *logging

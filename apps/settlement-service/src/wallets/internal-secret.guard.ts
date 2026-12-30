@@ -4,8 +4,8 @@ import { secretFromFile } from '../config/secret-file';
 
 export const SECRET_HEADER = 'x-wallet-secret';
 
-// this port is open to the world: only the engine, which knows the secret, may
-// ask for a wallet. Without a secret this service does not start
+// every container and everybody on this computer can reach this port: only the
+// engine, which knows the secret, may ask for a wallet. Without a secret this service does not start
 @Injectable()
 export class InternalSecretGuard implements CanActivate {
   private readonly secret = Buffer.from(secretFromFile('WALLET_SECRET_FILE'));

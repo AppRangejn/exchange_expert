@@ -23,8 +23,9 @@ docker compose up --build
 - API: http://localhost:3001 (nginx, it passes requests to a working engine)
 - Each engine directly, only from the same computer: http://localhost:3010 and
   http://localhost:3011
-- Settlement: http://localhost:3002
-- Swagger: http://localhost:3001/docs and http://localhost:3002/docs
+- Settlement, only from the same computer: http://localhost:3002
+- Swagger, only from the same computer: http://localhost:3010/docs (engine) and
+  http://localhost:3002/docs (settlement)
 
 Demo data (needs Node 18 or newer):
 
@@ -242,7 +243,12 @@ owner, the queue gets only finished trades.
 - One user can send 10 orders and 10 cancels per second, and have 100 waiting
   orders.
 - Logs are JSON, one trace ID goes from the order to the money movement.
-- `/metrics` on the engines and settlement, `/status` page on the website.
+- `/metrics` and `/status` of the engines and settlement, Swagger and
+  reconciliation need no login, so they are reachable only from the same computer:
+  settlement on port 3002, the engines on 3010 and 3011. nginx answers 404 to
+  them on port 3001.
+- The status page of the website is open to everybody and shows only totals and
+  best prices, nothing about users.
 - `overrides` in `package.json` are there because Nest 10 asks for an old
   `body-parser` with a known vulnerability.
 
@@ -308,6 +314,7 @@ These were found later, while testing the changes.
 | 43 | The services started with the secrets from `.env.example`. Whoever read them could change the time inside a token, or read any wallet on the port of settlement if they knew the user ID | Random keys, made on the first start | `token-keys.spec.ts`, `wallets.spec.ts` |
 | 44 | A hidden form on another site could log the user in to the account of somebody else, and the next orders went there | Changes are accepted only from our own pages | `middleware.spec.ts` |
 | 45 | Another site could show the exchange in a frame, call the API and open the WebSocket | Security headers, no CORS, a check of `Origin` | `middleware.spec.ts`, `websocket-origin.spec.ts` |
+| 46 | Anybody on the network could read the metrics, the API description, the state of the services and the reconciliation, which reads the whole history | These are reachable only from the same computer | steps below |
 
 ### How to reproduce
 
@@ -344,6 +351,10 @@ Where the table names a test, the test repeats the problem. The rest is here.
   send an order from the website. The order is accepted and the book is `live`
   again in about 10 seconds. Before the fix both stayed down until the engine was
   started again. `docker compose start matching-engine-service` brings it back.
+- **46**: from another computer of the same network open
+  `http://<address of this computer>:3002/trades/reconciliation` and
+  `http://<address of this computer>:3001/metrics`. Before the fix both answered,
+  now the first does not connect and the second is 404.
 
 ## Chaos test
 
@@ -413,9 +424,9 @@ reconciliation answered `ok`.
 - Only one settlement instance, and old messages are never removed from the queue.
 - Big books are slow: about 8 ms for an order with 1,000 orders in the book, about
   60 ms with 50,000. The whole book is copied and sorted every time.
-- Not ready for the open internet: `/status`, `/metrics` and reconciliation need no
-  login, Redis has no password (its port is open only to the same
-  computer), and up to 20 orders can pass on the border of two seconds.
+- Not ready for the open internet: the status page needs no login, Redis has no
+  password (its port is open only to the same computer), and up to 20 orders can
+  pass on the border of two seconds.
 - The website is on Next.js 14, which no longer gets security fixes. Image
   optimization, the part with the critical ones, is switched off, but Next.js
   should be updated.

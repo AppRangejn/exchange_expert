@@ -240,9 +240,9 @@ owner, the queue gets only finished trades.
 - Other sites cannot call the API or open the WebSocket from a browser.
 - Input is checked everywhere: price from 0.01 to 1,000,000,000, quantity up to
   10,000,000.
-- One user can send 10 orders and 10 cancels per second, have 100 waiting orders
-  and read own orders, a book or the wallet 30 times a second
-  (`READ_RATE_LIMIT`).
+- In any 1,000 ms one user can send 10 orders and 10 cancels and read own orders,
+  a book or the wallet 30 times (`READ_RATE_LIMIT`). At most 100 orders of one
+  user can wait in the books.
 - The live book needs no login, so nginx keeps at most 200 open WebSockets from
   one address and 2,000 in total, above that the answer is 429. Long polling is
   switched off. One connection can subscribe 20 times in 10 seconds, and a message
@@ -321,6 +321,7 @@ These were found later, while testing the changes.
 | 45 | Another site could show the exchange in a frame, call the API and open the WebSocket | Security headers, no CORS, a check of `Origin` | `middleware.spec.ts`, `websocket-origin.spec.ts` |
 | 46 | Anybody on the network could read the metrics, the API description, the state of the services and the reconciliation, which reads the whole history | These are reachable only from the same computer | steps below |
 | 47 | Anybody could open any number of WebSockets without a login, and a user could read without a limit | Limits in nginx and in the engines | `read-limit.spec.ts`, steps below |
+| 48 | The rate limit was counted by calendar seconds, so 20 requests passed within 0.3 s when a new second started between them | The last 1,000 ms are counted | `rate-limit.spec.ts` |
 
 ### How to reproduce
 
@@ -433,9 +434,8 @@ reconciliation answered `ok`.
 - Only one settlement instance, and old messages are never removed from the queue.
 - Big books are slow: about 8 ms for an order with 1,000 orders in the book, about
   60 ms with 50,000. The whole book is copied and sorted every time.
-- Not ready for the open internet: the status page needs no login, Redis has no
-  password (its port is open only to the same computer), and up to 20 orders can
-  pass on the border of two seconds.
+- Not ready for the open internet: the status page needs no login and Redis has no
+  password (its port is open only to the same computer).
 - The website is on Next.js 14, which no longer gets security fixes. Image
   optimization, the part with the critical ones, is switched off, but Next.js
   should be updated.

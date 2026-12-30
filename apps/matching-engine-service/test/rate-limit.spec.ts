@@ -5,22 +5,15 @@ import { OrderRateLimitGuard } from '../src/orders/order-rate-limit.guard';
 // needs a real Redis: docker compose up -d redis
 describe('order rate limit', () => {
   let guard: OrderRateLimitGuard;
-  let now: number;
 
   beforeAll(async () => {
     process.env.ORDER_RATE_LIMIT = '3';
     process.env.FORWARD_SECRET = 'test-secret';
     guard = new OrderRateLimitGuard();
   });
-  afterAll(() => {
-    guard.onApplicationShutdown();
-    jest.restoreAllMocks();
-  });
-  // the test controls the clock, so it cannot fail at a second boundary
-  beforeEach(() => {
-    now = 1_000_000;
-    jest.spyOn(Date, 'now').mockImplementation(() => now);
-  });
+  afterAll(() => guard.onApplicationShutdown());
+
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
   const send = async (userId: string, headers: Record<string, string> = {}, method = 'POST') => {
     const context = {
@@ -59,10 +52,21 @@ describe('order rate limit', () => {
     expect(cancels).toEqual([200, 200, 200, 429]);
   });
 
-  it('allows again in the next second', async () => {
+  it('does not give a second burst when a new calendar second starts', async () => {
     const alice = randomUUID();
-    await sendTimes(4, alice);
-    now += 1000;
+    await sleep((1900 - (Date.now() % 1000)) % 1000); // 100 ms before the border
+    await sendTimes(3, alice);
+    await sleep(200); // the next second, but only 200 ms later
+
+    expect(await send(alice)).toBe(429);
+  });
+
+  it('allows again a second later, refused requests do not count', async () => {
+    const alice = randomUUID();
+    await sendTimes(3, alice);
+    await sleep(600);
+    expect(await sendTimes(3, alice)).toEqual([429, 429, 429]);
+    await sleep(500);
 
     expect(await send(alice)).toBe(200);
   });

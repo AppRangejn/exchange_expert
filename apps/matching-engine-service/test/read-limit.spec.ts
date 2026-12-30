@@ -10,13 +10,8 @@ describe('read rate limit', () => {
   beforeAll(() => {
     process.env.READ_RATE_LIMIT = '3';
     guard = new ReadRateLimitGuard();
-    // one second for the whole test, it cannot fail at a boundary
-    jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
   });
-  afterAll(() => {
-    guard.onApplicationShutdown();
-    jest.restoreAllMocks();
-  });
+  afterAll(() => guard.onApplicationShutdown());
 
   const read = async (userId: string) => {
     const context = {

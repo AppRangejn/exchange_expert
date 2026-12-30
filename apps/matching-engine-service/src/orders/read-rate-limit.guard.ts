@@ -2,10 +2,10 @@ import { CanActivate, ExecutionContext, Injectable, OnApplicationShutdown } from
 import { positiveInt } from '../config/env';
 import { isFromOtherEngine } from '../forwarding/owner-forwarder';
 import { createRedis } from '../redis/create-redis';
-import { countThisSecond, tooManyRequests } from './order-rate-limit.guard';
+import { takeSlot, tooManyRequests } from './order-rate-limit.guard';
 
 /**
- * At most READ_RATE_LIMIT reads per second for one user, own orders, books and
+ * At most READ_RATE_LIMIT reads in any 1000 ms for one user, own orders, books and
  * wallet together. Must run after JwtAuthGuard.
  */
 @Injectable()
@@ -23,8 +23,10 @@ export class ReadRateLimitGuard implements CanActivate, OnApplicationShutdown {
     if (isFromOtherEngine(req.headers)) return true;
 
     // unlike an order, a read changes nothing: without Redis it is let through
-    const count = await countThisSecond(this.redis, 'reads', req.user.userId).catch(() => 0);
-    if (count > this.limit) throw tooManyRequests(context);
+    const allowed = await takeSlot(this.redis, 'reads', req.user.userId, this.limit).catch(
+      () => true,
+    );
+    if (!allowed) throw tooManyRequests(context);
     return true;
   }
 

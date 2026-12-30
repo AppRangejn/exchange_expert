@@ -107,7 +107,7 @@ cd ../frontend && npm ci && npm test
 The tests use Redis database 15, so they don't touch the queues of a running
 stack. The website tests need no Docker: `live-book.spec.tsx` opens the order book
 page in jsdom, breaks its WebSocket and checks what the user sees. GitHub Actions
-runs lint, type check, tests and build on every push and pull request.
+runs lint, type check, tests, build and the chaos test on every push and pull request.
 
 ## Data path
 
@@ -347,8 +347,8 @@ owner, the queue gets only finished trades.
   containers are healthy.
 - The status page of the website is open to everybody and shows only totals and
   best prices, nothing about users.
-- `overrides` in `package.json` are there because Nest 10 asks for an old
-  `body-parser` with a known vulnerability.
+- `overrides` in `package.json` are there because Nest 10 asks for old
+  versions of `body-parser` and `qs` with known vulnerabilities.
 
 ## Problems found
 

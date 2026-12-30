@@ -21,7 +21,7 @@
     "@nestjs/swagger": "^7.4.2",
     "@nestjs/typeorm": "^10.0.2",
     "@nestjs/websockets": "^10.3.0",
-    "bcrypt": "^5.1.1",
+    "bcrypt": "^6.0.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
     "helmet": "^8.3.1",
@@ -52,7 +52,8 @@
     "typescript": "^5.3.3"
   },
   "overrides": {
-    "body-parser": "1.20.9"
+    "body-parser": "1.20.9",
+    "qs": "6.17.2"
   },
   "jest": {
     "moduleFileExtensions": [

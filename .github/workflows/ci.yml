@@ -87,6 +87,19 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # with the higher limits of the chaos test
+      COMPOSE_FILE: docker-compose.yml:docker-compose.chaos.yml
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose build
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: docker compose up -d --build
+      # an engine is killed under load: no order may be lost or saved twice
+      - run: curl -fsS --retry 60 --retry-delay 1 --retry-all-errors -o /dev/null "http://localhost:[3010-3011]/metrics"
+      - run: node scripts/chaos-test.mjs
+      - name: Logs of the services
+        if: failure()
+        run: docker compose ps -a && docker compose logs --no-color --tail 300

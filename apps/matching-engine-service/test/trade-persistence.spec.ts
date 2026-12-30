@@ -6,6 +6,7 @@ import { Order } from '../src/database/entities/order.entity';
 import { TradeRecord } from '../src/database/entities/trade.entity';
 import { OrderBookService } from '../src/order-book/order-book.service';
 import { OrdersService } from '../src/orders/orders.service';
+import { noFundsCheck } from './setup/no-funds-check';
 
 function createService() {
   const saved: TradeRecord[] = [];
@@ -26,6 +27,7 @@ function createService() {
       write: (_: string, work: (...args: unknown[]) => unknown) =>
         work(orders, trades, async () => 1),
     } as unknown as InstrumentOwnershipService,
+    noFundsCheck,
   );
   return { service, saved, trades, orderBook };
 }

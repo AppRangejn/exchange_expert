@@ -4,6 +4,7 @@ import { BookFeedService } from '../src/live-book/book-feed.service';
 import { Order } from '../src/database/entities/order.entity';
 import { OrderBookService } from '../src/order-book/order-book.service';
 import { OrdersService } from '../src/orders/orders.service';
+import { noFundsCheck } from './setup/no-funds-check';
 
 function createService(instrumentExists: boolean) {
   const claim = jest.fn(async () => undefined);
@@ -12,6 +13,7 @@ function createService(instrumentExists: boolean) {
     new OrderBookService(),
     {} as BookFeedService,
     { claim } as unknown as InstrumentOwnershipService,
+    noFundsCheck,
   );
   return { service, claim };
 }

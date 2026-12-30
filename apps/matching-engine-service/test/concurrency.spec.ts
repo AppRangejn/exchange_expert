@@ -4,6 +4,7 @@ import { OrdersService } from '../src/orders/orders.service';
 import { OrderBookService } from '../src/order-book/order-book.service';
 import { BookFeedService } from '../src/live-book/book-feed.service';
 import { InstrumentOwnershipService } from '../src/locks/instrument-ownership.service';
+import { noFundsCheck } from './setup/no-funds-check';
 
 // fake db, save is slow on purpose so requests can overlap. Each next save is
 // faster than the previous one: without the queue later orders would finish first
@@ -39,6 +40,7 @@ function createService() {
       write: (_: string, work: (...args: unknown[]) => unknown) =>
         work(fakeRepo, { insert: jest.fn() }, async () => 1),
     } as unknown as InstrumentOwnershipService,
+    noFundsCheck,
   );
   return { service, orderBook, rows };
 }

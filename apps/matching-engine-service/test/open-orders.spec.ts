@@ -5,6 +5,7 @@ import { BookFeedService } from '../src/live-book/book-feed.service';
 import { Order } from '../src/database/entities/order.entity';
 import { OrderBookService } from '../src/order-book/order-book.service';
 import { OrdersService } from '../src/orders/orders.service';
+import { noFundsCheck } from './setup/no-funds-check';
 
 function createService() {
   const rows = new Map<string, Order>();
@@ -37,6 +38,7 @@ function createService() {
       write: (_: string, work: (...args: unknown[]) => unknown) =>
         work(repo, { insert: jest.fn() }, async () => 1),
     } as unknown as InstrumentOwnershipService,
+    noFundsCheck,
   );
   return { service, rows };
 }

@@ -14,6 +14,7 @@ import { PublicTrade } from '../order-book/order-book.types';
 import { currentTraceId } from '../logging/trace-context';
 import { count } from '../monitoring/metrics';
 import { positiveInt } from '../config/env';
+import { FundsService } from './funds.service';
 
 // Postgres takes at most 65 535 values in one statement, and one large order
 // can make more trades than that allows
@@ -32,6 +33,7 @@ export class OrdersService {
     private readonly orderBook: OrderBookService,
     private readonly feed: BookFeedService,
     private readonly ownership: InstrumentOwnershipService,
+    private readonly funds: FundsService,
   ) {}
 
   private readonly queue = new InstrumentQueue();
@@ -40,12 +42,14 @@ export class OrdersService {
   private readonly lastTimes = new Map<string, number>();
 
   submitOrder(dto: SubmitOrderDto, ownerId: string): Promise<PublicTrade[]> {
-    return this.queue.enqueue(
-      () => dto.instrument,
-      async () => {
-        await this.claim(dto.instrument);
-        return this.processOrder(dto, ownerId);
-      },
+    return this.funds.withStartingFunds(ownerId, () =>
+      this.queue.enqueue(
+        () => dto.instrument,
+        async () => {
+          await this.claim(dto.instrument);
+          return this.processOrder(dto, ownerId);
+        },
+      ),
     );
   }
 
@@ -153,7 +157,8 @@ export class OrdersService {
 
     // save the new order, every order it matched and the trades in one
     // transaction, which fails if another instance has taken the instrument
-    const saved = await this.ownership.write(dto.instrument, async (orders, trades, numberTrades) => {
+    const saved = await this.ownership.write(dto.instrument, async (orders, trades, numberTrades, db) => {
+      await this.funds.check(db, incoming);
       await orders.save(
         orders.create([
           {

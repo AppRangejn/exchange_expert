@@ -12,6 +12,7 @@ import { OrderBookService } from '../src/order-book/order-book.service';
 import { OrdersService } from '../src/orders/orders.service';
 import { TRADE_INSTRUMENTS, tradeStream } from '../src/trades/queue-names';
 import { TradePublisherService } from '../src/trades/trade-publisher.service';
+import { noFundsCheck } from './setup/no-funds-check';
 
 // needs real Postgres and Redis: docker compose up -d exchange-db redis
 // everything happens in a temporary db schema, your data is not touched
@@ -68,6 +69,7 @@ describe('order of trades', () => {
       new OrderBookService(),
       { publish: () => undefined, publishTrades: () => undefined } as unknown as BookFeedService,
       new InstrumentOwnershipService(lock, dataSource),
+      noFundsCheck,
     );
   };
   const order = (side: 'buy' | 'sell', price: number, quantity: number) => ({

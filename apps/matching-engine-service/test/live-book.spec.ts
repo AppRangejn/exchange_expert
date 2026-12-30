@@ -5,6 +5,7 @@ import { BookFeedService } from '../src/live-book/book-feed.service';
 import { OrderBookService } from '../src/order-book/order-book.service';
 import { BookDepth } from '../src/order-book/order-book.types';
 import { OrdersService } from '../src/orders/orders.service';
+import { noFundsCheck } from './setup/no-funds-check';
 
 // fake db and fake feed: the feed remembers every published book
 function createService() {
@@ -36,6 +37,7 @@ function createService() {
       write: (_: string, work: (...args: unknown[]) => unknown) =>
         work(fakeRepo, { insert: jest.fn() }, async () => 1),
     } as unknown as InstrumentOwnershipService,
+    noFundsCheck,
   );
   return { service, orderBook, sent, rows };
 }

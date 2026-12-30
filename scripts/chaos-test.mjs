@@ -74,6 +74,26 @@ const users = {
   buy: [await register('buyer1'), await register('buyer2')],
   sell: [await register('seller1'), await register('seller2')],
 };
+// Nobody can sell what they do not have, and the instrument is new. The first look
+// at the wallet gives the starting funds, the rest comes from the bank, with both
+// sides in the ledger
+const SELLER_HAS = 100_000;
+const idOf = (token) => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).sub;
+for (const token of [...users.buy, ...users.sell]) {
+  const { status } = await request(`${ENGINES['matching-engine-service']}/wallet`, { token });
+  if (status !== 200) throw new Error(`Cannot open a wallet (status ${status})`);
+}
+const sellers = users.sell.map(idOf);
+sql(`
+  with gift as (select gen_random_uuid() as id),
+  entries as (
+    insert into ledger_entries ("tradeId", "userId", asset, amount)
+    select gift.id, u.name, '${INSTRUMENT}', u.amount from gift, (values
+      ${sellers.map((id) => `('${id}', ${SELLER_HAS})`).join(', ')},
+      ('$BANK', ${-SELLER_HAS * sellers.length})) as u(name, amount)
+    returning "userId", asset, amount)
+  insert into wallets ("userId", asset, balance) select "userId", asset, amount from entries`);
+
 const sent = []; // { quantity, status, sentAt, at }
 let counter = 0;
 const started = Date.now();
@@ -174,7 +194,7 @@ const numbers = [...new Set([...queue.matchAll(/"seq":(\d+)/g)].map(([, seq]) =>
 check('trades are in the queue in the order they were made, with no gaps',
   numbers.length === trades.length && numbers.every((seq, i) => seq === i + 1) ? [] : [`${numbers.length} numbers for ${trades.length} trades`]);
 
-const expected = new Map();
+const expected = new Map(sellers.map((id) => [id, units(String(SELLER_HAS), 10)]));
 for (const t of trades) {
   expected.set(t.buyerId, (expected.get(t.buyerId) ?? 0n) + units(t.quantity, 10));
   expected.set(t.sellerId, (expected.get(t.sellerId) ?? 0n) - units(t.quantity, 10));

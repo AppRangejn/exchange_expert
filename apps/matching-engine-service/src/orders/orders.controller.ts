@@ -44,7 +44,7 @@ export class OrdersController {
   @ApiResponse({ status: 201, description: 'Trades made by this order, empty if it just waits in the book' })
   @ApiResponse({ status: 400, description: 'Bad body or an instrument which is not listed' })
   @ApiResponse({ status: 429, description: 'Too many orders' })
-  @ApiResponse({ status: 409, description: 'Too many orders are still waiting' })
+  @ApiResponse({ status: 409, description: 'Not enough money or instrument, or too many waiting orders' })
   @ApiResponse({ status: 503, description: 'The server of this instrument is not reachable, try again' })
   @ApiResponse({ status: 504, description: 'No answer from that server, the result is unknown' })
   @Post()

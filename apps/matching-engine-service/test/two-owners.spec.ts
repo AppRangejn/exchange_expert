@@ -9,6 +9,7 @@ import { InstrumentOwnershipService } from '../src/locks/instrument-ownership.se
 import { RedisLockService } from '../src/locks/redis-lock.service';
 import { OrderBookService } from '../src/order-book/order-book.service';
 import { OrdersService } from '../src/orders/orders.service';
+import { noFundsCheck } from './setup/no-funds-check';
 
 // Two engines, each with its own memory and connections, on real Postgres and
 // Redis: docker compose up -d exchange-db redis
@@ -78,6 +79,7 @@ describe('two engines and one instrument', () => {
       new OrderBookService(),
       { publish: () => undefined, publishTrades: () => undefined } as unknown as BookFeedService,
       ownership,
+      noFundsCheck,
     );
     const stop = async () => {
       await ownership.onModuleDestroy();

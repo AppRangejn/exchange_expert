@@ -6,7 +6,7 @@ import {
   OnModuleDestroy,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 import { InstrumentOwner } from '../database/entities/instrument-owner.entity';
 import { Order } from '../database/entities/order.entity';
 import { TradeRecord } from '../database/entities/trade.entity';
@@ -97,6 +97,7 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
       orders: Repository<Order>,
       trades: Repository<TradeRecord>,
       numberTrades: (count: number) => Promise<number>,
+      manager: EntityManager,
     ) => Promise<T>,
   ): Promise<T> {
     const mine = this.owned.get(instrument);
@@ -122,15 +123,24 @@ export class InstrumentOwnershipService implements OnModuleDestroy {
             .update({ instrument }, { lastTrade: row.lastTrade });
           return first;
         };
-        return work(manager.getRepository(Order), manager.getRepository(TradeRecord), numberTrades);
+        return work(
+          manager.getRepository(Order),
+          manager.getRepository(TradeRecord),
+          numberTrades,
+          manager,
+        );
       });
     } catch (err) {
+      // the work itself refused (not enough money): nothing was saved, we are
+      // still the owner and the book in memory is right
+      if (err instanceof HttpException && !(err instanceof SwitchingException)) throw err;
+
       // we do not know what reached the db: give the instrument up,
       // the next claim loads the book from the db again
       mine.stop();
       this.owned.delete(instrument);
       await this.lock.release(this.key(instrument), this.id).catch(() => undefined);
-      if (err instanceof HttpException) throw err; // our own refusal, nothing was saved
+      if (err instanceof SwitchingException) throw err; // nothing was saved
 
       // the db could save everything and lose the connection before the answer:
       // "error" would make the user send the same order twice

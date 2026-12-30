@@ -6,6 +6,7 @@ import { Order } from '../src/database/entities/order.entity';
 import { OrderBookService } from '../src/order-book/order-book.service';
 import { OrderRateLimitGuard } from '../src/orders/order-rate-limit.guard';
 import { OrdersService } from '../src/orders/orders.service';
+import { noFundsCheck } from './setup/no-funds-check';
 
 // what Nest creates at startup, so a throw here means "the service does not start"
 const start = {
@@ -16,6 +17,7 @@ const start = {
       new OrderBookService(),
       {} as BookFeedService,
       {} as InstrumentOwnershipService,
+      noFundsCheck,
     ),
   OWNER_TTL_MS: () => new InstrumentOwnershipService({} as RedisLockService, {} as DataSource),
 };

@@ -4,6 +4,7 @@ import { BookFeedService } from '../src/live-book/book-feed.service';
 import { Order } from '../src/database/entities/order.entity';
 import { OrderBookService } from '../src/order-book/order-book.service';
 import { OrdersService } from '../src/orders/orders.service';
+import { noFundsCheck } from './setup/no-funds-check';
 
 // what a new owner does after a failover: the book comes from the database
 function newOwner(open: Order[], epoch: number) {
@@ -29,6 +30,7 @@ function newOwner(open: Order[], epoch: number) {
       write: (_: string, work: (...args: unknown[]) => unknown) =>
         work(repo, { insert: jest.fn() }, async () => 1),
     } as unknown as InstrumentOwnershipService,
+    noFundsCheck,
   );
   return { service, book, saved };
 }

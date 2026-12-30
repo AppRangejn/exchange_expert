@@ -5,6 +5,7 @@ import { OrdersService } from '../src/orders/orders.service';
 import { OrderBookService } from '../src/order-book/order-book.service';
 import { BookFeedService } from '../src/live-book/book-feed.service';
 import { InstrumentOwnershipService } from '../src/locks/instrument-ownership.service';
+import { noFundsCheck } from './setup/no-funds-check';
 
 // fake db that stores copies, like a real one:
 // a change is visible only after save()
@@ -35,6 +36,7 @@ function createService() {
       write: (_: string, work: (...args: unknown[]) => unknown) =>
         work(fakeRepo, { insert: jest.fn() }, async () => 1),
     } as unknown as InstrumentOwnershipService,
+    noFundsCheck,
   );
   const orderOf = (ownerId: string) =>
     [...rows.values()].find((o) => o.ownerId === ownerId) as Order;

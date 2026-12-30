@@ -198,6 +198,29 @@ settled. The user ID is the primary key of `starting_funds`, so nobody gets them
 twice. In the ledger they come from the account `$BANK`, so every asset still sums
 to zero.
 
+## Reserved funds
+
+Before an order is saved, the engine counts what the user can still spend:
+
+```
+available = wallet - waiting orders +/- trades which are not settled yet
+```
+
+If it is not enough, the answer is 409 and nothing is saved.
+
+- A buy order reserves price × quantity of money, a sell order the instrument
+  itself. If a buy order trades for a better price, the difference is free at once.
+- There is no separate number for reserved funds, so it can't get out of step with
+  the orders. After a cancel nothing has to be given back.
+- The wallet changes a moment after the trade, so trades which are still on their way
+  are counted too. Otherwise the same money could be spent twice in between.
+- The check runs in the transaction which saves the order, and orders of one user wait
+  for each other there (`pg_advisory_xact_lock`). Two orders for different
+  instruments can't both spend the same money, even on two engines.
+- A background job marks settled trades, so the check doesn't read the whole history.
+- The engine reads the wallets, but only settlement changes them. Both services must use
+  the same database.
+
 **Reconciliation:** `http://localhost:3002/trades/reconciliation`, or for one
 period add `?from=2026-01-01&to=2026-02-01`. It compares price × quantity of the
 trades with the money that really moved, and wallets with the ledger. It also
@@ -332,6 +355,7 @@ These were found later, while testing the changes.
 | 47 | Anybody could open any number of WebSockets without a login, and a user could read without a limit | Limits in nginx and in the engines | `read-limit.spec.ts`, steps below |
 | 48 | The rate limit was counted by calendar seconds, so 20 requests passed within 0.3 s when a new second started between them | The last 1,000 ms are counted | `rate-limit.spec.ts` |
 | 49 | An order with a made-up name created a new instrument: a database row, a Redis key and a book in memory | Only instruments from the list take orders, otherwise 400 | `instruments.spec.ts` |
+| 50 | Anybody could buy without money and sell what they didn't have, balances went below zero | Starting funds and a check before every order | `funds.spec.ts`, `settlement.spec.ts` |
 
 ### How to reproduce
 
@@ -386,7 +410,8 @@ docker compose -f docker-compose.yml -f docker-compose.chaos.yml up --build -d
 node scripts/chaos-test.mjs
 ```
 
-8 clients send orders to both engines for 35 seconds. At second 5 the script
+The sellers first get the instrument of the test. Then 8 clients send orders to
+both engines for 35 seconds. At second 5 the script
 kills the owner with `docker compose kill`, at second 25 it starts it again. Then
 it compares the answers with the database, the wallets and the order book.
 
@@ -434,7 +459,6 @@ reconciliation answered `ok`.
 
 - nginx is a single entrance. If it crashes, Docker starts it again, but nothing
   works in between. A real system would run two of them.
-- Money is not checked before an order, so a balance can go below zero.
 - No idempotency key for orders. If you send an order again after 504, there may be
   two.
 - Prices and quantities are JavaScript numbers with limits. A decimal library

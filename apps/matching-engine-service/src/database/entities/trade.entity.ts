@@ -5,6 +5,9 @@ import { Trade } from '../../order-book/order-book.types';
 @Entity('trades')
 // two trades can never get one number; also finds the recent trades
 @Unique('UQ_trades_instrument_seq', ['instrument', 'seq'])
+// trades of a user which are not in the wallets yet, for the check of funds
+@Index('IDX_trades_unsettled_buyer', ['buyerId'], { where: 'not settled' })
+@Index('IDX_trades_unsettled_seller', ['sellerId'], { where: 'not settled' })
 export class TradeRecord implements Trade {
   // made by the matcher, settlement uses it to never pay twice
   @PrimaryColumn('uuid')
@@ -49,4 +52,8 @@ export class TradeRecord implements Trade {
   @Index()
   @Column({ type: 'timestamptz', nullable: true })
   publishedAt?: Date | null;
+
+  // settlement has moved the money; set a bit later by SettledMarkerService
+  @Column({ default: false })
+  settled?: boolean;
 }

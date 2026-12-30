@@ -201,6 +201,13 @@ settled. The user ID is the primary key of `starting_funds`, so nobody gets them
 twice. In the ledger they come from the account `$BANK`, so every asset still sums
 to zero.
 
+## Own orders
+
+Orders of one user never trade with each other. If a new order would reach an own one,
+it gets 409 and nothing is saved, so the highest buy price in the book always stays
+below the lowest sell price. If better offers of other people fill the order before
+that, it is accepted as usual.
+
 ## Orders sent again
 
 If the answer to an order gets lost, nobody knows whether it was saved. So a client can
@@ -372,6 +379,7 @@ These were found later, while testing the changes.
 | 49 | An order with a made-up name created a new instrument: a database row, a Redis key and a book in memory | Only instruments from the list take orders, otherwise 400 | `instruments.spec.ts` |
 | 50 | Anybody could buy without money and sell what they didn't have, balances went below zero | Starting funds and a check before every order | `funds.spec.ts`, `settlement.spec.ts` |
 | 51 | After a lost answer the same order could be placed twice | An ID from the client, `clientOrderId` | `repeated-order.spec.ts`, `submit-order.spec.tsx` |
+| 52 | Own orders didn't trade, but both stayed in the book, with the buy price above the sell price | An order which would meet an own one is refused | `self-trade.spec.ts`, `funds.spec.ts` |
 
 ### How to reproduce
 

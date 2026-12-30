@@ -187,6 +187,11 @@ export class OrdersService {
     // match against the current book
     const book = this.orderBook.snapshot(dto.instrument);
     const result = matchOrder(book, incoming);
+    // Both orders in the book would look like a missed trade: a buyer pays more
+    // than a seller asks. Nothing is saved yet
+    if (result.meetsOwnOrder) {
+      throw new ConflictException('Ця заявка зустрінеться з вашою ж. Спершу скасуйте її');
+    }
 
     // only an order which would have to wait counts: at the limit a user can
     // still trade with the orders of others

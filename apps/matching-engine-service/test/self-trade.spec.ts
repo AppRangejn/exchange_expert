@@ -40,4 +40,19 @@ describe('self-trade prevention', () => {
     expect(result.updatedBids.map((o) => o.id)).toEqual(['buy-1']);
     expect(result.updatedAsks.map((o) => o.id)).toEqual(['sell-1']);
   });
+
+  const sell = (ownerId: string, price: string, quantity = '1.00000000') =>
+    makeOrder({ ownerId, side: 'sell', price, quantity });
+  const buy = (quantity: string) =>
+    makeOrder({ ownerId: 'alice', side: 'buy', price: '105.00', quantity });
+
+  it.each([
+    ['only the own order waits', [sell('alice', '100.00')], '1.00000000', true],
+    ['the own one is cheaper', [sell('alice', '100.00'), sell('bob', '103.00')], '1.00000000', true],
+    ['others fill only a part', [sell('bob', '99.00'), sell('alice', '100.00')], '2.00000000', true],
+    ['others fill it first', [sell('bob', '99.00'), sell('alice', '100.00')], '1.00000000', false],
+    ['the own one is too expensive', [sell('alice', '106.00')], '1.00000000', false],
+  ])('tells whether an order meets an own one: %s', (_, asks, quantity, meets) => {
+    expect(matchOrder({ bids: [], asks }, buy(quantity)).meetsOwnOrder).toBe(meets);
+  });
 });

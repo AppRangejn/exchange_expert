@@ -19,6 +19,7 @@ export function matchOrder(book: BookSnapshot, incoming: Order): MatchResult {
   const updatedResting: Order[] = [];
 
   let remainingQty = Number(incoming.remainingQuantity);
+  let meetsOwnOrder = false;
 
   for (const resting of opposite) {
     const priceCrosses =
@@ -60,6 +61,8 @@ export function matchOrder(book: BookSnapshot, incoming: Order): MatchResult {
         remainingOpposite.push(updated);
       }
     } else {
+      // others with a better price did not fill the order, the next one is own
+      if (remainingQty > 0 && priceCrosses && sameOwner) meetsOwnOrder = true;
       remainingOpposite.push(resting);
     }
   }
@@ -79,6 +82,7 @@ export function matchOrder(book: BookSnapshot, incoming: Order): MatchResult {
   return {
     trades,
     restingOrder,
+    meetsOwnOrder,
     updatedResting,
     updatedBids: incoming.side === 'buy' ? updatedSame : remainingOpposite,
     updatedAsks: incoming.side === 'buy' ? remainingOpposite : updatedSame,

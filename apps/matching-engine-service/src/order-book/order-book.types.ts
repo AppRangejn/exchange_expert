@@ -29,6 +29,8 @@ export interface BookSnapshot {
 export interface MatchResult {
   trades: Trade[];
   restingOrder: Order | null; // what is left of the order and waits in the book, if anything
+  // it would trade with an order of the same user, so it must be refused
+  meetsOwnOrder: boolean;
   updatedBids: Order[];
   updatedAsks: Order[];
   updatedResting: Order[]; // resting orders changed by this match, incl. fully filled

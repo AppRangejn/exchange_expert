@@ -176,6 +176,23 @@ describe('funds', () => {
     await check();
   });
 
+  it('refuses an order which would meet an own one, and saves nothing', async () => {
+    const [alice, bob] = [await user(), await user()];
+    await send(bob, 'sell', 50, 1);
+    await send(alice, 'sell', 51, 1);
+
+    // bob would sell only 1 of 2, the next order is the own one
+    await expect(send(alice, 'buy', 52, 2)).rejects.toMatchObject({
+      status: 409,
+      message: 'Ця заявка зустрінеться з вашою ж. Спершу скасуйте її',
+    });
+    expect(await orders.listOwn(alice)).toHaveLength(1);
+
+    await cancelAll(alice);
+    await expect(send(alice, 'buy', 52, 2)).resolves.toHaveLength(1);
+    await cancelAll(alice);
+  });
+
   it('a refusal does not make the engine give up the instrument', async () => {
     const alice = await user();
     await send(alice, 'buy', 1, 1);

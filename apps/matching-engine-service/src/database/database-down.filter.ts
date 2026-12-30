@@ -14,6 +14,15 @@ const DOWN_CODES = [
   '57P01',
   '57P02',
   '57P03',
+  // stopped by a limit from database-limits.ts: a slow query, a silent transaction
+  '57014',
+  '25P03',
+];
+
+// errors which have only a text, no code
+const DOWN_MESSAGES = [
+  'Connection terminated', // it broke, or we closed it after a long silence
+  'timeout exceeded when trying to connect', // no free connection
 ];
 
 export function isDatabaseDown(err: unknown): boolean {
@@ -21,8 +30,9 @@ export function isDatabaseDown(err: unknown): boolean {
   const cause: unknown = err instanceof QueryFailedError ? err.driverError : err;
   if (!(cause instanceof Error)) return false;
   const { code } = cause as { code?: string };
-  // a connection which broke has only a text, no code
-  return DOWN_CODES.includes(code ?? '') || cause.message.startsWith('Connection terminated');
+  return (
+    DOWN_CODES.includes(code ?? '') || DOWN_MESSAGES.some((text) => cause.message.startsWith(text))
+  );
 }
 
 /**

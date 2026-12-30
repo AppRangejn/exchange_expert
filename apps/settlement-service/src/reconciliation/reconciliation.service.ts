@@ -1,5 +1,6 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
+import { RECONCILIATION_MS } from '../database/database-limits';
 import { CASH } from '../database/entities/wallet.entity';
 
 interface Totals {
@@ -47,6 +48,8 @@ export class ReconciliationService {
   private compare(from: Date, to: Date): Promise<Reconciliation> {
     // one snapshot for all queries, trades settled meanwhile do not disturb them
     return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
+      // more than usual, and only for this transaction
+      await manager.query(`set local statement_timeout = ${RECONCILIATION_MS}`);
       const totals = await this.totals(manager, from, to);
       const unbalancedAssets = await this.unbalancedAssets(manager);
       const wrongWallets = await this.wrongWallets(manager);

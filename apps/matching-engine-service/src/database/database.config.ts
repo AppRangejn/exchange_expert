@@ -1,4 +1,5 @@
 import { DataSourceOptions } from 'typeorm';
+import { DATABASE_LIMITS } from './database-limits';
 import { InstrumentOwner } from './entities/instrument-owner.entity';
 import { Order } from './entities/order.entity';
 import { Session } from './entities/session.entity';
@@ -34,9 +35,6 @@ export function databaseOptions(): DataSourceOptions {
     migrationsTableName: 'engine_migrations',
     // the migration does it: here two instances would do it at the same time
     installExtensions: false,
-    // An engine which hangs (not crashes) inside a transaction keeps its row
-    // lock, and the new owner would wait for it forever. After 5 s of silence
-    // Postgres closes such a transaction itself. Keep it below OWNER_TTL_MS
-    extra: { idle_in_transaction_session_timeout: 5000 },
+    extra: DATABASE_LIMITS,
   };
 }

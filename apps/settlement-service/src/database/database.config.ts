@@ -1,4 +1,5 @@
 import { DataSourceOptions } from 'typeorm';
+import { DATABASE_LIMITS } from './database-limits';
 import { LedgerEntry } from './entities/ledger-entry.entity';
 import { SettledTrade } from './entities/settled-trade.entity';
 import { StartingFunds } from './entities/starting-funds.entity';
@@ -24,5 +25,6 @@ export function databaseOptions(): DataSourceOptions {
     migrationsTableName: 'settlement_migrations',
     // the migration does it: here two instances would do it at the same time
     installExtensions: false,
+    extra: DATABASE_LIMITS,
   };
 }

@@ -187,7 +187,7 @@ describe('two engines and one instrument', () => {
     await saved.opened;
     await keyExpires();
 
-    // Postgres closes the silent transaction after 5 s
+    // Postgres closes the silent transaction after 3 s
     expect((await next.orders.getDepth(instrument)).asks).toEqual([
       { price: '100.00', quantity: '1.00000000' },
     ]);

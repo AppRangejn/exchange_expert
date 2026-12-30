@@ -147,6 +147,24 @@ asks for the full book again and shows `stale` or `reconnecting` meanwhile.
 The list of last trades is checked by the server. Every 5 seconds it compares the
 number of the last trade it sent with the database, and sends what was missed.
 
+### When the database is slow or frozen
+
+Orders of one instrument wait for each other, so one stuck query would stop all of them.
+That is why every wait has a limit:
+
+| What | Limit | Answer |
+|---|---|---|
+| Requests in the queue of one instrument | 200 | 503 at once |
+| Waiting in the queue | 4 s | 503, the order will not run later |
+| One query of the engine | 4 s, 5 s if PostgreSQL is silent | 503 for reading, 504 "check your orders" for saving |
+
+If PostgreSQL is silent, the connection is closed, so the unfinished
+transaction is cancelled. Giving the connection to the next request would be dangerous: that request
+would save the refused order together with its own.
+
+Settlement has the same limit for a query, only reconciliation can take 60 s.
+Migrations have no limit.
+
 ## Failover
 
 The owner holds a key `owner:<instrument>` in Redis. The key lives 10 seconds and
@@ -160,8 +178,8 @@ seconds, so it doesn't have to wait for a new order.
 **How long an instrument can be down:**
 
 - the owner crashed: up to about 10 seconds (8 in the chaos test);
-- the owner hangs but is still alive: 13 seconds, measured with `docker pause`.
-  Its open transaction keeps a row locked, and Postgres closes it after 5 seconds
+- the owner hangs but is still alive: 11 seconds, measured with `docker pause`.
+  Its open transaction keeps a row locked, and Postgres closes it after 3 seconds
   of silence;
 - the owner was stopped normally: it gives the keys back at once.
 
@@ -370,7 +388,7 @@ These were found later, while testing the changes.
 | 25 | The secret between the engines was in `.env.example`, with it anyone could skip the rate limit | A random one by default | `forward-secret.spec.ts` |
 | 26 | Docker read only `.env.example` and ignored `.env` | `.env` is read after it | steps below |
 | 27 | Reconciliation said `ok` when settlement had a trade which the engine didn't | Both sides are compared | `settlement.spec.ts` |
-| 28 | A hung engine kept a row locked, and the new owner waited with no limit | Postgres closes a transaction which is silent for 5 seconds | `two-owners.spec.ts` |
+| 28 | A hung engine kept a row locked, and the new owner waited with no limit | Postgres closes a transaction which is silent for 3 seconds | `two-owners.spec.ts` |
 | 29 | A book with more than about 110,000 orders couldn't be loaded by a new owner | The newest time is searched one by one, not with `Math.max(...all)` | `restore-book.spec.ts` |
 | 30 | Reconciliation with a very old date gave 500 | It gives 400 | `reconciliation-dates.spec.ts` |
 | 31 | If the database saved an order but the connection broke before its answer, the user got 500 and could send the order again | 504 "check your orders", the real error goes to the log | `ownership.spec.ts` |
@@ -398,6 +416,7 @@ These were found later, while testing the changes.
 | 53 | Redis had no password, and every service ran as root | A random password, and the user `node` | steps below |
 | 54 | Settled trades stayed in the queue forever, until the memory is full | Removed after an hour, unfinished ones stay | `settlement.spec.ts` |
 | 55 | With its memory full Redis refused `XGROUP CREATE`, which settlement called before every read, so the queue could never be emptied | The group is created only when it is missing | steps below |
+| 56 | With a frozen database orders waited without a limit. The user saw "no answer", and the order was saved later | A limit for the queue and for every query | `instrument-queue.spec.ts`, `frozen-database.spec.ts`, steps below |
 
 ### How to reproduce
 
@@ -446,6 +465,10 @@ Where the table names a test, the test repeats the problem. The rest is here.
 - **53**: run `docker compose exec redis redis-cli ping` and
   `docker compose exec settlement-service id -un`. Before the fix they printed `PONG`
   and `root`, now `NOAUTH Authentication required` and `node`.
+- **56**: run `docker compose pause exchange-db`, send an order from the website, wait for
+  the answer and run `docker compose unpause exchange-db`. Tested with 80 orders a second and
+  a database frozen for 12 seconds: before the fix 485 orders got 504, and all of them
+  were saved later. Now they get 503, and none of these is saved.
 - **55**: run `docker compose stop settlement-service` and make a trade. Open Redis with
   `docker compose exec redis sh -c 'REDISCLI_AUTH=$(cat /keys/redis/redis-password) redis-cli'`,
   type `config set maxmemory 1` and start settlement again. The trade is settled, before

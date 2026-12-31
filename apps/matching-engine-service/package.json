@@ -38,6 +38,7 @@
     "typeorm": "^1.1.4"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.0",
     "@nestjs/cli": "^12.1.0",
     "@nestjs/schematics": "^12.1.0",
     "@nestjs/testing": "^12.8.0",
@@ -46,13 +47,12 @@
     "@types/jest": "^30.0.0",
     "@types/node": "^24.19.5",
     "@types/passport-jwt": "^4.0.1",
-    "@typescript-eslint/eslint-plugin": "^7.0.0",
-    "@typescript-eslint/parser": "^7.0.0",
-    "eslint": "^8.56.0",
+    "eslint": "^10.17.0",
     "jest": "^30.0.0",
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
-    "typescript": "^5.3.3"
+    "typescript": "^5.3.3",
+    "typescript-eslint": "^8.79.0"
   },
   "jest": {
     "moduleFileExtensions": [

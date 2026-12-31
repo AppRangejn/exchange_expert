@@ -33,7 +33,7 @@ function readPair(name: string): KeyPair {
   try {
     key = createPrivateKey(readFileSync(file));
   } catch (err) {
-    throw new Error(`Cannot read the key ${file}: ${(err as Error).message}`);
+    throw new Error(`Cannot read the key ${file}: ${(err as Error).message}`, { cause: err });
   }
   if (key.asymmetricKeyDetails?.namedCurve !== 'prime256v1') {
     throw new Error(`The key ${file} must be an EC key with the curve P-256`);

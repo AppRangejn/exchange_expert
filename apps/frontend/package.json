@@ -29,6 +29,9 @@
     "ts-jest": "^29.4.16",
     "typescript": "^5.3.3"
   },
+  "overrides": {
+    "parse5": "^8.1.1"
+  },
   "jest": {
     "testEnvironment": "jsdom",
     "testRegex": "/test/.*\\.spec\\.tsx?$",

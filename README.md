@@ -141,7 +141,8 @@ transaction. The book in memory changes only after that, so it is never ahead of
 the database.
 
 The website gets the full book once, and then only the price levels which
-changed. Every change has a number. If the page sees a gap, or reconnects, it
+changed. The first change goes out at once, the ones within the next 50 ms go out
+together. Every change has a number. If the page sees a gap, or reconnects, it
 asks for the full book again and shows `stale` or `reconnecting` meanwhile.
 
 The list of last trades is checked by the server. Every 5 seconds it compares the
@@ -164,6 +165,27 @@ would save the refused order together with its own.
 
 Settlement has the same limit for a query, only reconciliation can take 60 s.
 Migrations have no limit.
+
+A frozen Redis is silent too. Orders, cancels and logins need its counters, so after
+1 second they get 503, and nothing is saved. Own orders and the wallet can still be
+read. The order book too, but only for about 10 seconds: then the owner can't be sure
+that it is still the owner, and the answer is 504 until Redis is back.
+
+### Under load
+
+Measured on one computer with 8 cores, everything in Docker: 60 users, 3 instruments
+with 2,000 waiting orders each, 100 open order books, 80% new orders, the rest cancels
+and reads.
+
+| Requests per second | Half of the orders answered within | 95% within | Refused with 503 |
+|---|---|---|---|
+| 100 | 10 ms | 19 ms | 0 |
+| 200 | 15 ms | 54 ms | 0 |
+| 300 | about 2 s | 3.4 s | 16-20% |
+
+The limit is one processor core of the engine which owns the instruments. Above it
+requests get 503 and can be sent again. In this test no accepted order was lost, no
+refused one was saved, and all 100 books were equal to the database in the end.
 
 ## Failover
 
@@ -347,8 +369,12 @@ owner, the queue gets only finished trades.
   containers are healthy.
 - The status page of the website is open to everybody and shows only totals and
   best prices, nothing about users.
-- `overrides` in `package.json` are there because Nest 10 asks for old
-  versions of `body-parser` and `qs` with known vulnerabilities.
+- `overrides` in `package.json` are there because Nest 10 asks for old versions of
+  `body-parser`, `js-yaml`, `lodash`, `multer`, `qs` and `uuid` with known
+  vulnerabilities. What `npm audit --omit=dev` still finds in the engine and settlement
+  is moderate and in parts which are not used: server-sent events, checks of uploaded
+  files, search of files by a pattern. It comes with Nest 10 and TypeORM 0.3. Don't run
+  `npm audit fix` here: it brings back an older TypeORM with an SQL injection.
 
 ## Problems found
 
@@ -424,6 +450,9 @@ These were found later, while testing the changes.
 | 55 | With its memory full Redis refused `XGROUP CREATE`, which settlement called before every read, so the queue could never be emptied | The group is created only when it is missing | steps below |
 | 56 | With a frozen database orders waited without a limit. The user saw "no answer", and the order was saved later | A limit for the queue and for every query | `instrument-queue.spec.ts`, `frozen-database.spec.ts`, steps below |
 | 57 | If Redis lost its data or a message was broken, the trade was never settled | The engines find such trades and send them again | `lost-trades.spec.ts` |
+| 58 | With a frozen Redis an order waited for the rate limit. The user got 504 after 8 s, and the order was saved when Redis came back. A login waited too | A limit of 1 s, then 503 | `frozen-redis.spec.ts`, steps below |
+| 59 | Trades went to the queue one by one inside a transaction. With a slow Redis it took longer than the 3 s which PostgreSQL allows, so nothing was marked and the same trades were sent again and again | The whole batch is sent as one step | `lost-trades.spec.ts` |
+| 60 | For every order the whole book was copied, sorted and sent to everybody who watched it. At 200 requests a second half of the orders waited more than 2 s | Only orders with a fitting price are sorted, updates go out at most every 50 ms | `matcher.spec.ts`, `book-announcer.spec.ts`, `live-book.spec.ts` |
 
 ### How to reproduce
 
@@ -476,6 +505,10 @@ Where the table names a test, the test repeats the problem. The rest is here.
   the answer and run `docker compose unpause exchange-db`. Tested with 80 orders a second and
   a database frozen for 12 seconds: before the fix 485 orders got 504, and all of them
   were saved later. Now they get 503, and none of these is saved.
+- **58**: run `docker compose pause redis`, send an order from the website, wait for the
+  answer and run `docker compose unpause redis`. Before the fix the answer was 504 after
+  8 seconds and "My orders" showed the order later. Now it is 503 after a second, and the
+  order is not saved.
 - **55**: run `docker compose stop settlement-service` and make a trade. Open Redis with
   `docker compose exec redis sh -c 'REDISCLI_AUTH=$(cat /keys/redis/redis-password) redis-cli'`,
   type `config set maxmemory 1` and start settlement again. The trade is settled, before
@@ -545,14 +578,18 @@ reconciliation answered `ok`.
 - Prices and quantities are JavaScript numbers with limits. A decimal library
   would be safer.
 - Only one settlement instance.
-- Big books are slow: about 8 ms for an order with 1,000 orders in the book, about
-  60 ms with 50,000. The whole book is copied and sorted every time.
+- Big books are slower: about 10 ms for an order with 2,000 orders in the book, about
+  33 ms with 50,000. The price levels are counted from all orders again for every update.
+- All instruments usually belong to one engine, the second one is a reserve. Sharing them
+  between the engines would raise the limit from "Under load".
 - Not ready for the open internet: the status page needs no login, and the
   password of PostgreSQL is in the repository (its port is open only to the same
   computer).
 - The website is on Next.js 14, which no longer gets security fixes. Image
-  optimization, the part with the critical ones, is switched off, but Next.js
-  should be updated.
+  optimization, the part with two of the three critical ones, is switched off, and the
+  third is only for servers on Windows. nginx doesn't pass WebSocket requests to the
+  website, which closes one more (GHSA-c4j6-fc7j-m34r). Others, for example denial of
+  service, stay open, so Next.js should be updated to 15.5.29 or newer.
 - There is no `Strict-Transport-Security` header: the local setup is plain http. Add
   it together with https.
 - Somebody can keep a user from logging in with 30 wrong passwords an hour from

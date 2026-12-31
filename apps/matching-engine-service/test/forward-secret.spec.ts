@@ -6,7 +6,7 @@ import { isFromOtherEngine } from '../src/forwarding/owner-forwarder';
 
 // needs real Redis: docker compose up -d redis
 describe('the secret between engines', () => {
-  const redis = new Redis();
+  const redis = new Redis({ port: Number(process.env.REDIS_PORT ?? 6379) });
   const forwarded = (value: string) => isFromOtherEngine({ 'x-engine-forwarded': value });
 
   beforeEach(async () => {

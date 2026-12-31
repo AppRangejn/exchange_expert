@@ -8,6 +8,7 @@ import { connectAndMigrate } from '../src/database/run-migrations';
 import { LostTradesService } from '../src/trades/lost-trades.service';
 import { SETTLEMENT_GROUP, TRADE_INSTRUMENTS, tradeStream } from '../src/trades/queue-names';
 import { TradePublisherService } from '../src/trades/trade-publisher.service';
+import { publishAll } from './setup/publish-all';
 
 // needs real Postgres and Redis: docker compose up -d exchange-db redis
 // everything happens in a temporary db schema, your data is not touched
@@ -80,7 +81,7 @@ describe('lost trades', () => {
   // one round of both services; returns the trades which are in the queue after it
   async function round(): Promise<string[]> {
     await lost.sendAgain();
-    await publisher.publishBacklog();
+    await publishAll(publisher, db);
     const entries = await redis.xrange(stream, '-', '+');
     return entries.map(([, fields]) => JSON.parse(fields[1]).tradeId);
   }
@@ -158,8 +159,8 @@ describe('lost trades', () => {
 
     const ids = await sentTrades(...Array.from({ length: 100 }, () => 0));
     await db.query('update trades set "publishedAt" = null');
-    await slow.publishBacklog().catch(() => undefined);
-    await slow.publishBacklog().catch(() => undefined);
+    await publishAll(slow, db).catch(() => undefined);
+    await publishAll(slow, db).catch(() => undefined);
     await slow.onModuleDestroy();
     await limited.destroy();
     proxy.close();

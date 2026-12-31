@@ -13,6 +13,7 @@ import { OrdersService } from '../src/orders/orders.service';
 import { TRADE_INSTRUMENTS, tradeStream } from '../src/trades/queue-names';
 import { TradePublisherService } from '../src/trades/trade-publisher.service';
 import { noFundsCheck } from './setup/no-funds-check';
+import { publishAll } from './setup/publish-all';
 
 // needs real Postgres and Redis: docker compose up -d exchange-db redis
 // everything happens in a temporary db schema, your data is not touched
@@ -107,7 +108,7 @@ describe('order of trades', () => {
 
     expect(made.map((trade) => trade.seq)).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
 
-    await publisher.publishBacklog();
+    await publishAll(publisher, dataSource);
     const entries = await redis.xrange(tradeStream(instrument), '-', '+');
     const queued = entries.map(([, fields]) => JSON.parse(fields[1]) as { tradeId: string });
     expect(queued.map((event) => event.tradeId)).toEqual(made.map((trade) => trade.id));

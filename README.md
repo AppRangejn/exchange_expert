@@ -104,6 +104,9 @@ cd ../settlement-service && npm ci && npm test
 cd ../frontend && npm ci && npm test
 ```
 
+The tests of the engine and settlement need Node 24.9 or newer: Nest 12 consists of ES
+modules, and Jest cannot load them on an older Node.
+
 The tests use Redis database 15, so they don't touch the queues of a running
 stack. The website tests need no Docker: `live-book.spec.tsx` opens the order book
 page in jsdom, breaks its WebSocket and checks what the user sees. GitHub Actions
@@ -369,11 +372,9 @@ owner, the queue gets only finished trades.
   containers are healthy.
 - The status page of the website is open to everybody and shows only totals and
   best prices, nothing about users.
-- `overrides` in `package.json` are there because Nest 10 asks for old versions of
-  `body-parser`, `js-yaml`, `lodash`, `multer`, `qs` and `uuid` with known
-  vulnerabilities. What `npm audit --omit=dev` still finds in the engine and settlement
-  is moderate and in parts which are not used: server-sent events, checks of uploaded
-  files, search of files by a pattern. It comes with Nest 10 and TypeORM 0.3. Don't run
+- `npm audit --omit=dev` finds nothing in the website. In the engine and settlement it
+  finds moderate problems in `glob` and `minimatch`: TypeORM 0.3 uses them to search for
+  files by a pattern, and this project does not use that search. Don't run
   `npm audit fix` here: it brings back an older TypeORM with an SQL injection.
 
 ## Problems found

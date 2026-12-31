@@ -104,8 +104,9 @@ cd ../settlement-service && npm ci && npm test
 cd ../frontend && npm ci && npm test
 ```
 
-The tests of the engine and settlement need Node 24.9 or newer: Nest 12 consists of ES
-modules, and Jest cannot load them on an older Node.
+The tests of the engine and settlement need Node 24.11 or newer: Nest 12 consists of ES
+modules, which Jest cannot load before Node 24.9, and TypeORM 1 supports Node 24 from
+24.11.
 
 The tests use Redis database 15, so they don't touch the queues of a running
 stack. The website tests need no Docker: `live-book.spec.tsx` opens the order book
@@ -372,10 +373,7 @@ owner, the queue gets only finished trades.
   containers are healthy.
 - The status page of the website is open to everybody and shows only totals and
   best prices, nothing about users.
-- `npm audit --omit=dev` finds nothing in the website. In the engine and settlement it
-  finds moderate problems in `glob` and `minimatch`: TypeORM 0.3 uses them to search for
-  files by a pattern, and this project does not use that search. Don't run
-  `npm audit fix` here: it brings back an older TypeORM with an SQL injection.
+- `npm audit --omit=dev` finds nothing in the website, the engine and settlement.
 
 ## Problems found
 

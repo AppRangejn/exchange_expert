@@ -46,7 +46,8 @@ export class SessionsService implements OnApplicationBootstrap, OnModuleDestroy 
 
   // asked on every request with a token, so a logout works at once
   async isActive(id: string | undefined, userId: string): Promise<boolean> {
-    // TypeORM ignores a condition which is undefined, and would find any session
+    // an old token has no session id. TypeORM throws when a condition is undefined,
+    // and the user would get 500 instead of 401
     if (!id) return false;
     return this.sessions.exists({ where: { id, userId, expiresAt: MoreThan(new Date()) } });
   }

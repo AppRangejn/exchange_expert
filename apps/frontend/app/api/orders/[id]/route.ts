@@ -6,12 +6,13 @@ import { withSession } from '@/lib/server/with-session';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // cancel an order; the engine checks that it belongs to the token owner
-export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
-  if (!UUID.test(params.id)) {
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!UUID.test(id)) {
     return NextResponse.json({ error: 'Невірний номер заявки' }, { status: 400 });
   }
   return withSession(req, 'Увійдіть знову', async (authorization) => {
-    await engineFetch(`/orders/${params.id}`, {
+    await engineFetch(`/orders/${id}`, {
       method: 'DELETE',
       headers: { Authorization: authorization },
     });

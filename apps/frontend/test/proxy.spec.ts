@@ -1,10 +1,10 @@
 /** @jest-environment node */
 import { NextRequest } from 'next/server';
 import { WS_URL } from '@/lib/ws-url';
-import { middleware } from '../middleware';
+import { proxy } from '../proxy';
 
 const send = (method: string, origin?: string, path = '/api/auth') =>
-  middleware(
+  proxy(
     new NextRequest(`http://localhost:3000${path}`, {
       method,
       headers: { host: 'localhost:3000', ...(origin ? { origin } : {}) },

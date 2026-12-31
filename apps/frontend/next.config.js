@@ -3,7 +3,7 @@ const nextConfig = {
   // image optimization is not used, and its open address has known vulnerabilities
   images: { unoptimized: true },
   poweredByHeader: false,
-  // the same for every answer; Content-Security-Policy is in middleware.ts
+  // the same for every answer; Content-Security-Policy is in proxy.ts
   headers: async () => [
     {
       source: '/:path*',

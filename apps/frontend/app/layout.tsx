@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import './globals.css';
 
-// Built for every request: each answer has its own nonce, see middleware.ts
+// Built for every request: each answer has its own nonce, see proxy.ts
 export const dynamic = 'force-dynamic';
 
 export const metadata = {

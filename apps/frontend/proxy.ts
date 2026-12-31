@@ -10,7 +10,7 @@ const DEV = process.env.NODE_ENV === 'development';
  * another site sends in the name of the user, and tells the browser what our
  * pages may do.
  */
-export function middleware(req: NextRequest): NextResponse {
+export function proxy(req: NextRequest): NextResponse {
   if (!isRead(req.method) && isFromAnotherSite(req)) {
     return NextResponse.json({ error: 'Запит з іншого сайту відхилено' }, { status: 403 });
   }

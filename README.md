@@ -436,8 +436,8 @@ These were found later, while testing the changes.
 | 41 | A login on a phone ended the session on a computer: a user had only one place for a refresh token | Table `sessions`, one row for every login | `sessions.spec.ts` |
 | 42 | After a logout the access token worked for up to 15 minutes, also for new orders | Every request checks the session | `sessions.spec.ts` |
 | 43 | The services started with the secrets from `.env.example`. Whoever read them could change the time inside a token, or read any wallet on the port of settlement if they knew the user ID | Random keys, made on the first start | `token-keys.spec.ts`, `wallets.spec.ts` |
-| 44 | A hidden form on another site could log the user in to the account of somebody else, and the next orders went there | Changes are accepted only from our own pages | `middleware.spec.ts` |
-| 45 | Another site could show the exchange in a frame, call the API and open the WebSocket | Security headers, no CORS, a check of `Origin` | `middleware.spec.ts`, `websocket-origin.spec.ts` |
+| 44 | A hidden form on another site could log the user in to the account of somebody else, and the next orders went there | Changes are accepted only from our own pages | `proxy.spec.ts` |
+| 45 | Another site could show the exchange in a frame, call the API and open the WebSocket | Security headers, no CORS, a check of `Origin` | `proxy.spec.ts`, `websocket-origin.spec.ts` |
 | 46 | Anybody on the network could read the metrics, the API description, the state of the services and the reconciliation, which reads the whole history | These are reachable only from the same computer | steps below |
 | 47 | Anybody could open any number of WebSockets without a login, and a user could read without a limit | Limits in nginx and in the engines | `read-limit.spec.ts`, steps below |
 | 48 | The rate limit was counted by calendar seconds, so 20 requests passed within 0.3 s when a new second started between them | The last 1,000 ms are counted | `rate-limit.spec.ts` |
@@ -585,11 +585,6 @@ reconciliation answered `ok`.
 - Not ready for the open internet: the status page needs no login, and the
   password of PostgreSQL is in the repository (its port is open only to the same
   computer).
-- The website is on Next.js 14, which no longer gets security fixes. Image
-  optimization, the part with two of the three critical ones, is switched off, and the
-  third is only for servers on Windows. nginx doesn't pass WebSocket requests to the
-  website, which closes one more (GHSA-c4j6-fc7j-m34r). Others, for example denial of
-  service, stay open, so Next.js should be updated to 15.5.29 or newer.
 - There is no `Strict-Transport-Security` header: the local setup is plain http. Add
   it together with https.
 - Somebody can keep a user from logging in with 30 wrong passwords an hour from

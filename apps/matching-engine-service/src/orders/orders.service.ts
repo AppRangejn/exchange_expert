@@ -1,4 +1,10 @@
-import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleDestroy,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, QueryFailedError, Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
@@ -9,6 +15,7 @@ import { InstrumentQueue } from './instrument-queue';
 import { matchOrder, sortByPriceTimePriority } from '../order-book/matcher';
 import type { MatchResult } from '../order-book/order-book.types';
 import { InstrumentOwnershipService } from '../locks/instrument-ownership.service';
+import { BookAnnouncer } from '../live-book/book-announcer';
 import { BookFeedService } from '../live-book/book-feed.service';
 import { PublicTrade } from '../order-book/order-book.types';
 import { currentTraceId } from '../logging/trace-context';
@@ -32,11 +39,11 @@ const FIRST_TRADES = `
   order by t.seq`;
 
 @Injectable()
-export class OrdersService {
+export class OrdersService implements OnModuleDestroy {
   private readonly logger = new Logger(OrdersService.name);
 
-  // waiting orders of one user; they all stay in memory and are copied and
-  // sorted on every new order, so there must be a limit
+  // waiting orders of one user; they all stay in memory, and every new order
+  // looks through them, so there must be a limit
   private readonly maxOpenOrders = positiveInt('MAX_OPEN_ORDERS', 100);
 
   constructor(
@@ -48,6 +55,9 @@ export class OrdersService {
   ) {}
 
   private readonly queue = new InstrumentQueue();
+  private readonly announcer = new BookAnnouncer((instrument) =>
+    this.feed.publish(instrument, this.orderBook.depth(instrument)),
+  );
 
   // newest order time per instrument, to keep arrival order strict
   private readonly lastTimes = new Map<string, number>();
@@ -104,8 +114,13 @@ export class OrdersService {
     }
     return this.queue.runExclusive(instrument, async () => {
       await this.claim(instrument);
+      this.announcer.flush(instrument); // the watchers must not be behind this answer
       return this.orderBook.depth(instrument);
     });
+  }
+
+  onModuleDestroy() {
+    this.announcer.stop();
   }
 
   // makes sure this instance owns the instrument, loading the book on takeover
@@ -127,15 +142,11 @@ export class OrdersService {
       epoch * 1_000_000_000,
     );
     // watchers get the difference from the last book they were sent
-    this.publishBook(instrument);
+    this.announcer.changed(instrument);
     // not Math.max(...times): every order would be a separate argument, and
     // JavaScript fails with about 110 000 of them
     const newest = open.reduce((latest, o) => Math.max(latest, o.createdAt.getTime()), 0);
     this.lastTimes.set(instrument, newest);
-  }
-
-  private publishBook(instrument: string): void {
-    this.feed.publish(instrument, this.orderBook.depth(instrument));
   }
 
   // two orders in the same millisecond would have no order after a restore
@@ -236,7 +247,7 @@ export class OrdersService {
       bids: result.updatedBids,
       asks: result.updatedAsks,
     });
-    this.publishBook(dto.instrument);
+    this.announcer.changed(dto.instrument);
 
     // only after the transaction succeeded
     this.recordAccepted(incoming, result.trades);
@@ -306,7 +317,7 @@ export class OrdersService {
     await this.ownership.write(instrument, (orders) => orders.save(order));
     this.logger.log({ message: 'order cancelled', orderId, instrument });
     if (this.orderBook.removeOrder(order.instrument, orderId)) {
-      this.publishBook(order.instrument);
+      this.announcer.changed(order.instrument);
     }
   }
 }

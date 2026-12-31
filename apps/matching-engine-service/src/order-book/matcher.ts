@@ -10,35 +10,34 @@ import { BookSnapshot, MatchResult, Trade } from './order-book.types';
  */
 export function matchOrder(book: BookSnapshot, incoming: Order): MatchResult {
   const trades: Trade[] = [];
-  const rawOpposite = incoming.side === 'buy' ? [...book.asks] : [...book.bids];
-  const oppositeSide: Order['side'] = incoming.side === 'buy' ? 'sell' : 'buy';
-  // sort the opposite side by price-time priority here, without trusting that
-  // the caller passed an already sorted snapshot
-  const opposite = sortByPriceTimePriority(rawOpposite, oppositeSide);
-  const remainingOpposite: Order[] = [];
+  const isBuy = incoming.side === 'buy';
+  const limit = Number(incoming.price);
+  const crosses = (resting: Readonly<Order>) =>
+    isBuy ? limit >= Number(resting.price) : limit <= Number(resting.price);
+
+  // Only orders with a price which fits can trade, usually a few of thousands.
+  // They are sorted here, without trusting that the caller passed a sorted book
+  const opposite = isBuy ? book.asks : book.bids;
+  const crossing = sortByPriceTimePriority(opposite.filter(crosses), isBuy ? 'sell' : 'buy');
+  const remainingOpposite: Readonly<Order>[] = [];
   const updatedResting: Order[] = [];
 
   let remainingQty = Number(incoming.remainingQuantity);
   let meetsOwnOrder = false;
 
-  for (const resting of opposite) {
-    const priceCrosses =
-      incoming.side === 'buy'
-        ? Number(incoming.price) >= Number(resting.price)
-        : Number(incoming.price) <= Number(resting.price);
-
+  for (const resting of crossing) {
     // self-trade prevention: orders of one owner are never matched
     const sameOwner = resting.ownerId === incoming.ownerId;
 
-    if (remainingQty > 0 && priceCrosses && !sameOwner) {
+    if (remainingQty > 0 && !sameOwner) {
       const tradeQty = Math.min(remainingQty, Number(resting.remainingQuantity));
       trades.push({
         id: randomUUID(),
         instrument: incoming.instrument,
-        buyOrderId: incoming.side === 'buy' ? incoming.id : resting.id,
-        sellOrderId: incoming.side === 'buy' ? resting.id : incoming.id,
-        buyerId: incoming.side === 'buy' ? incoming.ownerId : resting.ownerId,
-        sellerId: incoming.side === 'buy' ? resting.ownerId : incoming.ownerId,
+        buyOrderId: isBuy ? incoming.id : resting.id,
+        sellOrderId: isBuy ? resting.id : incoming.id,
+        buyerId: isBuy ? incoming.ownerId : resting.ownerId,
+        sellerId: isBuy ? resting.ownerId : incoming.ownerId,
         price: resting.price, // the trade gets the price of the order which was waiting in the book
         quantity: tradeQty.toFixed(8),
         executedAt: new Date(),
@@ -62,7 +61,7 @@ export function matchOrder(book: BookSnapshot, incoming: Order): MatchResult {
       }
     } else {
       // others with a better price did not fill the order, the next one is own
-      if (remainingQty > 0 && priceCrosses && sameOwner) meetsOwnOrder = true;
+      if (remainingQty > 0 && sameOwner) meetsOwnOrder = true;
       remainingOpposite.push(resting);
     }
   }
@@ -76,7 +75,12 @@ export function matchOrder(book: BookSnapshot, incoming: Order): MatchResult {
         }
       : null;
 
-  const same = incoming.side === 'buy' ? book.bids : book.asks;
+  // what is left of the best prices stays in front of the rest
+  const updatedOpposite =
+    crossing.length > 0
+      ? [...remainingOpposite, ...opposite.filter((resting) => !crosses(resting))]
+      : opposite;
+  const same = isBuy ? book.bids : book.asks;
   const updatedSame = restingOrder ? insertByPriceTimePriority(same, restingOrder) : same;
 
   return {
@@ -84,24 +88,36 @@ export function matchOrder(book: BookSnapshot, incoming: Order): MatchResult {
     restingOrder,
     meetsOwnOrder,
     updatedResting,
-    updatedBids: incoming.side === 'buy' ? updatedSame : remainingOpposite,
-    updatedAsks: incoming.side === 'buy' ? remainingOpposite : updatedSame,
+    updatedBids: isBuy ? updatedSame : updatedOpposite,
+    updatedAsks: isBuy ? updatedOpposite : updatedSame,
   };
 }
 
-function insertByPriceTimePriority(list: Order[], order: Order): Order[] {
-  return sortByPriceTimePriority([...list, order], order.side);
+// The list is sorted already, so the place is found by halving: 16 comparisons for
+// 50 000 orders instead of sorting all of them again
+function insertByPriceTimePriority(list: BookSnapshot['bids'], order: Order): BookSnapshot['bids'] {
+  let from = 0;
+  let to = list.length;
+  while (from < to) {
+    const middle = Math.floor((from + to) / 2);
+    if (byPriceTimePriority(list[middle], order, order.side) <= 0) from = middle + 1;
+    else to = middle;
+  }
+  return [...list.slice(0, from), order, ...list.slice(from)];
 }
 
-export function sortByPriceTimePriority(list: Order[], side: Order['side']): Order[] {
-  const result = [...list];
-  result.sort((a, b) => {
-    const priceDiff =
-      side === 'buy'
-        ? Number(b.price) - Number(a.price) // bids: highest price first
-        : Number(a.price) - Number(b.price); // asks: lowest price first
-    if (priceDiff !== 0) return priceDiff;
-    return a.createdAt.getTime() - b.createdAt.getTime();
-  });
-  return result;
+export function sortByPriceTimePriority<T extends Readonly<Order>>(
+  list: readonly T[],
+  side: Order['side'],
+): T[] {
+  return [...list].sort((a, b) => byPriceTimePriority(a, b, side));
+}
+
+// below zero = "a" goes first
+function byPriceTimePriority(a: Readonly<Order>, b: Readonly<Order>, side: Order['side']): number {
+  const priceDiff =
+    side === 'buy'
+      ? Number(b.price) - Number(a.price) // bids: highest price first
+      : Number(a.price) - Number(b.price); // asks: lowest price first
+  return priceDiff !== 0 ? priceDiff : a.createdAt.getTime() - b.createdAt.getTime();
 }

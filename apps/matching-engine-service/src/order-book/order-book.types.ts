@@ -22,8 +22,9 @@ export type PublicTrade = Pick<
 };
 
 export interface BookSnapshot {
-  bids: Order[]; // sorted: price goes down, with the same price the older first
-  asks: Order[]; // sorted: price goes up, with the same price the older first
+  // "readonly": the matcher gets the real book, not a copy, and must not change it
+  bids: readonly Readonly<Order>[]; // sorted: price goes down, with the same price the older first
+  asks: readonly Readonly<Order>[]; // sorted: price goes up, with the same price the older first
 }
 
 export interface MatchResult {
@@ -31,8 +32,8 @@ export interface MatchResult {
   restingOrder: Order | null; // what is left of the order and waits in the book, if anything
   // it would trade with an order of the same user, so it must be refused
   meetsOwnOrder: boolean;
-  updatedBids: Order[];
-  updatedAsks: Order[];
+  updatedBids: BookSnapshot['bids'];
+  updatedAsks: BookSnapshot['asks'];
   updatedResting: Order[]; // resting orders changed by this match, incl. fully filled
 }
 

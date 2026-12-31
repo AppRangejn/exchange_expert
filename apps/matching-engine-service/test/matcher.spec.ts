@@ -123,4 +123,42 @@ describe('matchOrder', () => {
     expect(result.restingOrder?.remainingQuantity).toBe('0.50000000');
     expect(result.updatedAsks.map((o) => o.id)).toEqual(['too-dear']);
   });
+
+  // a new order is put into its place without sorting the whole book again, so the
+  // book must stay sorted by itself. Compared with a simple list, sorted every time
+  it('keeps the book sorted and loses nothing in 2,000 random orders', () => {
+    // the same "random" numbers in every run
+    let seed = 7;
+    const random = (max: number) => (seed = (seed * 48271) % 2147483647) % max;
+    const priority = (list: readonly Order[], direction: 1 | -1) =>
+      [...list].sort(
+        (a, b) =>
+          direction * (Number(a.price) - Number(b.price)) ||
+          a.createdAt.getTime() - b.createdAt.getTime(),
+      );
+    const units = (orders: readonly Order[]) =>
+      orders.reduce((sum, o) => sum + Number(o.remainingQuantity), 0);
+    let book: { bids: readonly Order[]; asks: readonly Order[] } = { bids: [], asks: [] };
+
+    for (let i = 0; i < 2000; i += 1) {
+      const side = random(2) ? 'buy' : 'sell';
+      const incoming = makeOrder({
+        id: `order-${i}`,
+        ownerId: side, // buyers and sellers are different people
+        side,
+        price: `${95 + random(11)}.00`,
+        quantity: `${1 + random(5)}.00000000`,
+        createdAt: new Date(i),
+      });
+      const before = units([...book.bids, ...book.asks, incoming]);
+      const result = matchOrder(book, incoming);
+      book = { bids: result.updatedBids, asks: result.updatedAsks };
+
+      expect(book.bids).toEqual(priority(book.bids, -1));
+      expect(book.asks).toEqual(priority(book.asks, 1));
+      const traded = result.trades.reduce((sum, t) => sum + Number(t.quantity), 0);
+      expect(units([...book.bids, ...book.asks])).toBe(before - 2 * traded);
+      expect(Number(book.bids[0]?.price ?? 0)).toBeLessThan(Number(book.asks[0]?.price ?? 1e9));
+    }
+  });
 });

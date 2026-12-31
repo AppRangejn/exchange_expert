@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { Order } from '../database/entities/order.entity';
 import { BookDepth, BookSnapshot, DepthLevel } from './order-book.types';
 
 /**
@@ -21,12 +20,10 @@ export class OrderBookService {
     return book;
   }
 
-  snapshot(instrument: string): BookSnapshot {
-    const book = this.getOrInit(instrument);
-    return {
-      bids: book.bids.map((o) => ({ ...o })),
-      asks: book.asks.map((o) => ({ ...o })),
-    };
+  // Not a copy, a book can have thousands of orders. Nobody changes these lists or
+  // the orders in them: the matcher makes new ones, see replace() and removeOrder()
+  snapshot(instrument: string): Readonly<BookSnapshot> {
+    return { ...this.getOrInit(instrument) };
   }
 
   depth(instrument: string): BookDepth {
@@ -69,7 +66,7 @@ export class OrderBookService {
 }
 
 // orders are already sorted, so the Map keeps the price order
-function toLevels(orders: Order[]): DepthLevel[] {
+function toLevels(orders: BookSnapshot['bids']): DepthLevel[] {
   const totals = new Map<string, number>();
   for (const o of orders) {
     const price = Number(o.price).toFixed(2);

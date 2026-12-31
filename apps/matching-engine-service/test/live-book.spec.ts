@@ -12,6 +12,7 @@ function createService() {
   const rows = new Map<string, Order>();
   const fakeRepo = {
     count: async () => 0,
+    exists: async () => true,
     create: (data: Order[]) => data,
     save: async (data: Order | Order[]) => {
       for (const order of Array.isArray(data) ? data : [data]) {
@@ -55,9 +56,25 @@ describe('live order book', () => {
 
     await service.submitOrder(order('sell', 1), 'alice');
     await service.cancelOrder([...rows.keys()][0], 'alice');
+    service.onModuleDestroy(); // sends what still waits for its 50 ms
 
     expect(sent.map((book) => book.seq)).toEqual([1, 2]);
     expect(sent[1].asks).toEqual([]);
+  });
+
+  // a full book ahead of the last update would not fit the next one, and the page
+  // would ask for the full book again and again
+  it('never gives out a full book which is ahead of the watchers', async () => {
+    const { service, sent } = createService();
+    await service.submitOrder(order('sell', 1), 'alice');
+    await service.submitOrder(order('sell', 1), 'alice'); // waits for its 50 ms
+    expect(sent).toHaveLength(1);
+
+    const full = await service.getDepth('ABC');
+
+    expect(full.seq).toBe(2);
+    expect(sent.map((book) => book.seq)).toEqual([1, 2]);
+    service.onModuleDestroy();
   });
 
   it('sums quantity per price and hides order owners', async () => {

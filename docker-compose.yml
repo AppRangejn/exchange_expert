@@ -61,7 +61,7 @@ services:
   # in volumes, not in the repository. "down -v" deletes them with the database
   keys:
     logging: *logging
-    image: node:20-alpine
+    image: node:24-alpine
     command: node /app/make-keys.mjs /keys/tokens /keys/wallet /keys/redis
     network_mode: none
     volumes:

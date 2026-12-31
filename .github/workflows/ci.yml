@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
       - run: npm ci
       - run: npx eslint "{src,test}/**/*.ts"
       - run: npx tsc --noEmit -p .
@@ -63,7 +63,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
       - run: npm ci
       - run: npx eslint "{src,test}/**/*.ts"
       - run: npx tsc --noEmit -p .
@@ -79,7 +79,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
       - run: npm ci
       - run: npm run lint
       - run: npm test
@@ -95,7 +95,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
       - run: docker compose up -d --build
       # an engine is killed under load: no order may be lost or saved twice
       - run: curl -fsS --retry 60 --retry-delay 1 --retry-all-errors -o /dev/null "http://localhost:[3010-3011]/metrics"

@@ -6,3 +6,6 @@ dist/
 .vscode/
 *.log
 coverage/
+# made by Next.js and TypeScript on every run
+next-env.d.ts
+*.tsbuildinfo

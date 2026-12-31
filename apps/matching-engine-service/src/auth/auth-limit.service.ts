@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { positiveInt } from '../config/env';
-import { createRedis } from '../redis/create-redis';
+import { createRedis, REFUSE_SOON } from '../redis/create-redis';
 
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
@@ -50,7 +50,7 @@ export class AuthLimitService implements OnApplicationShutdown {
   private readonly perAccount = positiveInt('LOGIN_ATTEMPTS_PER_ACCOUNT', 30);
   private readonly perAddress = positiveInt('LOGIN_ATTEMPTS_PER_ADDRESS', 30);
   private readonly newAccounts = positiveInt('REGISTRATIONS_PER_ADDRESS', 20);
-  private readonly redis = createRedis('auth limit', { maxRetriesPerRequest: 1 });
+  private readonly redis = createRedis('auth limit', REFUSE_SOON);
 
   async login<T>(email: string, address: string, check: () => Promise<T>): Promise<T> {
     // Redis does not need to know who logs in. An unknown email is counted too:

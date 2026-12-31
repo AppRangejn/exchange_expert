@@ -2,6 +2,11 @@ import Redis, { RedisOptions } from 'ioredis';
 import { secretFromFile } from '../config/secret-file';
 import { logConnection } from './redis-log';
 
+// For requests which cannot be let through without Redis. A frozen Redis does not
+// refuse, it is silent: without a time limit an order waited, the user got "no
+// answer", and the order was saved when Redis came back
+export const REFUSE_SOON: RedisOptions = { maxRetriesPerRequest: 1, commandTimeout: 1000 };
+
 // The address and the logging are the same for every connection, each caller
 // adds only what is special about its own. Every call opens a new connection:
 // a subscribed one cannot run other commands, and locks must not wait behind

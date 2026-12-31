@@ -10,7 +10,7 @@ import {
 import { randomUUID } from 'crypto';
 import type Redis from 'ioredis';
 import { isFromOtherEngine } from '../forwarding/owner-forwarder';
-import { createRedis } from '../redis/create-redis';
+import { createRedis, REFUSE_SOON } from '../redis/create-redis';
 import { positiveInt } from '../config/env';
 
 // A sorted set holds the time of every accepted request of the last 1000 ms.
@@ -46,7 +46,7 @@ export function tooManyRequests(context: ExecutionContext): HttpException {
 @Injectable()
 export class OrderRateLimitGuard implements CanActivate, OnApplicationShutdown {
   private readonly limit = positiveInt('ORDER_RATE_LIMIT', 10);
-  private readonly redis = createRedis('rate limit', { maxRetriesPerRequest: 1 });
+  private readonly redis = createRedis('rate limit', REFUSE_SOON);
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest();

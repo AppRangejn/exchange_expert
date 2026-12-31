@@ -4,6 +4,7 @@ import { BookFeedService } from '../src/live-book/book-feed.service';
 import { Order } from '../src/database/entities/order.entity';
 import { OrderBookService } from '../src/order-book/order-book.service';
 import { OrdersService } from '../src/orders/orders.service';
+import { fakeDb } from './setup/fake-db';
 import { noFundsCheck } from './setup/no-funds-check';
 
 // what a new owner does after a failover: the book comes from the database
@@ -12,9 +13,13 @@ function newOwner(open: Order[], epoch: number) {
   const repo = {
     find: async () => open,
     create: (data: Order[]) => data,
-    save: async (orders: Order[]) => orders.forEach((o) => saved.set(o.id, o)),
+    save: async (order: Order) => saved.set(order.id, order),
     count: async () => 0,
   };
+  const db = fakeDb(
+    (id) => saved.get(id) ?? open.find((o) => o.id === id),
+    (o) => saved.set(o.id, o),
+  );
   const book = new OrderBookService();
   let taken = false;
   const service = new OrdersService(
@@ -28,7 +33,7 @@ function newOwner(open: Order[], epoch: number) {
         await takeover(epoch);
       },
       write: (_: string, work: (...args: unknown[]) => unknown) =>
-        work(repo, { insert: jest.fn() }, async () => 1),
+        work(repo, { insert: jest.fn() }, async () => 1, db),
     } as unknown as InstrumentOwnershipService,
     noFundsCheck,
   );

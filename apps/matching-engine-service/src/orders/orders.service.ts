@@ -6,7 +6,7 @@ import {
   OnModuleDestroy,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, QueryFailedError, Repository } from 'typeorm';
+import { EntityManager, In, QueryFailedError, Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
 import { OPEN_STATUSES, Order } from '../database/entities/order.entity';
 import { OrderBookService } from '../order-book/order-book.service';
@@ -37,6 +37,13 @@ const FIRST_TRADES = `
   where ((t."buyerId" = $2 and t."buyOrderId" = $1) or (t."sellerId" = $2 and t."sellOrderId" = $1))
     and other."createdAt" < $3
   order by t.seq`;
+
+// Three lists of the same length become rows: id, what is left, status
+const SAVE_MATCHED = `
+  update orders o
+  set "remainingQuantity" = met.remaining, status = met.status
+  from unnest($1::uuid[], $2::numeric[], $3::varchar[]) as met(id, remaining, status)
+  where o.id = met.id`;
 
 @Injectable()
 export class OrdersService implements OnModuleDestroy {
@@ -213,14 +220,11 @@ export class OrdersService implements OnModuleDestroy {
     const saved = await this.ownership.write(dto.instrument, async (orders, trades, numberTrades, db) => {
       await this.funds.check(db, incoming);
       await orders.save(
-        orders.create([
-          {
-            ...incoming,
-            remainingQuantity: result.restingOrder ? result.restingOrder.remainingQuantity : '0',
-            status: result.restingOrder ? result.restingOrder.status : 'filled',
-          },
-          ...result.updatedResting,
-        ]),
+        orders.create({
+          ...incoming,
+          remainingQuantity: result.restingOrder ? result.restingOrder.remainingQuantity : '0',
+          status: result.restingOrder ? result.restingOrder.status : 'filled',
+        }),
       ).catch((err: unknown) => {
         // the same id at the same moment for another instrument, which has its
         // own queue: answerAgain could not see that order yet
@@ -230,6 +234,7 @@ export class OrdersService implements OnModuleDestroy {
         throw constraint === 'UQ_orders_client_order_id' ? this.idIsTaken() : err;
       });
       if (result.trades.length === 0) return [];
+      await this.saveMatched(db, result.updatedResting);
       // the matcher made them in the right order, the numbers keep it
       const first = await numberTrades(result.trades.length);
       // insert (not save): a repeated trade id must fail, not overwrite
@@ -266,6 +271,20 @@ export class OrdersService implements OnModuleDestroy {
       this.feed.publishTrades(dto.instrument, trades);
     }
     return trades;
+  }
+
+  // All orders which were met, in one statement. save() of a list sends an update for
+  // each of them at the same moment through one connection, and pg 9 will refuse that
+  private async saveMatched(db: EntityManager, matched: Order[]): Promise<void> {
+    const [, saved]: [unknown[], number] = await db.query(SAVE_MATCHED, [
+      matched.map((order) => order.id),
+      matched.map((order) => order.remainingQuantity),
+      matched.map((order) => order.status),
+    ]);
+    // the book in memory has an order which the database does not: save nothing
+    if (saved !== matched.length) {
+      throw new Error(`${matched.length} orders were matched, but ${saved} are in the database`);
+    }
   }
 
   // queues are per instrument, so orders sent for several instruments at the

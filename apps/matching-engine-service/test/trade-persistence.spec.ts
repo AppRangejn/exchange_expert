@@ -6,13 +6,16 @@ import { Order } from '../src/database/entities/order.entity';
 import { TradeRecord } from '../src/database/entities/trade.entity';
 import { OrderBookService } from '../src/order-book/order-book.service';
 import { OrdersService } from '../src/orders/orders.service';
+import { fakeDb } from './setup/fake-db';
 import { noFundsCheck } from './setup/no-funds-check';
 
 function createService() {
   const saved: TradeRecord[] = [];
+  const rows = new Map<string, Order>();
+  const db = fakeDb((id) => rows.get(id), (o) => rows.set(o.id, o));
   const orders = {
-    create: (data: Order[]) => data,
-    save: async (data: Order[]) => data,
+    create: (data: Order) => data,
+    save: async (order: Order) => rows.set(order.id, order),
     count: async () => 0,
   };
   const trades = { insert: jest.fn(async (rows: TradeRecord[]) => saved.push(...rows)) };
@@ -25,11 +28,11 @@ function createService() {
     {
       claim: async () => undefined,
       write: (_: string, work: (...args: unknown[]) => unknown) =>
-        work(orders, trades, async () => 1),
+        work(orders, trades, async () => 1, db),
     } as unknown as InstrumentOwnershipService,
     noFundsCheck,
   );
-  return { service, saved, trades, orderBook };
+  return { service, saved, trades, orderBook, rows };
 }
 
 const order = (side: 'buy' | 'sell', quantity: number) => ({
@@ -81,7 +84,7 @@ describe('trades are saved', () => {
   });
 
   it('saves an order which fills thousands of small ones', async () => {
-    const { service, saved, trades, orderBook } = createService();
+    const { service, saved, trades, orderBook, rows } = createService();
     const asks = Array.from({ length: 7000 }, (_, i) => ({
       id: `small-${i}`,
       ownerId: 'alice',
@@ -94,6 +97,7 @@ describe('trades are saved', () => {
       createdAt: new Date(i),
     }));
     orderBook.restore('ABC', { bids: [], asks }, 0);
+    asks.forEach((ask) => rows.set(ask.id, ask));
     // like Postgres: one statement cannot carry more than 65 535 values
     trades.insert.mockImplementation(async (rows: TradeRecord[]) => {
       if (rows.length * Object.keys(rows[0]).length > 65_535) throw new Error('too many values');

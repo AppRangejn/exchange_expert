@@ -5,6 +5,7 @@ import { BookFeedService } from '../src/live-book/book-feed.service';
 import { OrderBookService } from '../src/order-book/order-book.service';
 import { BookDepth } from '../src/order-book/order-book.types';
 import { OrdersService } from '../src/orders/orders.service';
+import { fakeDb } from './setup/fake-db';
 import { noFundsCheck } from './setup/no-funds-check';
 
 // fake db and fake feed: the feed remembers every published book
@@ -23,6 +24,7 @@ function createService() {
     findOne: async ({ where }: { where: Partial<Order> }) => rows.get(where.id as string) ?? null,
   };
 
+  const db = fakeDb((id) => rows.get(id), (o) => rows.set(o.id, o));
   const orderBook = new OrderBookService();
   const sent: BookDepth[] = [];
   const fakeFeed = {
@@ -36,7 +38,7 @@ function createService() {
     {
       claim: async () => undefined,
       write: (_: string, work: (...args: unknown[]) => unknown) =>
-        work(fakeRepo, { insert: jest.fn() }, async () => 1),
+        work(fakeRepo, { insert: jest.fn() }, async () => 1, db),
     } as unknown as InstrumentOwnershipService,
     noFundsCheck,
   );

@@ -5,13 +5,14 @@ import { BookFeedService } from '../src/live-book/book-feed.service';
 import { Order } from '../src/database/entities/order.entity';
 import { OrderBookService } from '../src/order-book/order-book.service';
 import { OrdersService } from '../src/orders/orders.service';
+import { fakeDb } from './setup/fake-db';
 import { noFundsCheck } from './setup/no-funds-check';
 
 function createService() {
   const rows = new Map<string, Order>();
   const repo = {
     create: (data: Order[]) => data,
-    save: async (orders: Order[]) => orders.forEach((o) => rows.set(o.id, o)),
+    save: async (order: Order) => rows.set(order.id, order),
     // where.status is In([...]), its list is in "value"
     find: async (options: {
       where: { ownerId: string; status: { value: string[] } };
@@ -29,6 +30,7 @@ function createService() {
         (o) => o.ownerId === where.ownerId && ['open', 'partially_filled'].includes(o.status),
       ).length,
   };
+  const db = fakeDb((id) => rows.get(id), (o) => rows.set(o.id, o));
   const service = new OrdersService(
     repo as unknown as Repository<Order>,
     new OrderBookService(),
@@ -36,7 +38,7 @@ function createService() {
     {
       claim: async () => undefined,
       write: (_: string, work: (...args: unknown[]) => unknown) =>
-        work(repo, { insert: jest.fn() }, async () => 1),
+        work(repo, { insert: jest.fn() }, async () => 1, db),
     } as unknown as InstrumentOwnershipService,
     noFundsCheck,
   );

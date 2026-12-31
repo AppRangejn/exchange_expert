@@ -113,6 +113,29 @@ describe('order of trades', () => {
     expect(queued.map((event) => event.tradeId)).toEqual(made.map((trade) => trade.id));
   });
 
+  it('saves every order which was met, or nothing if the database has lost one', async () => {
+    const met = `T${randomUUID().slice(0, 8).toUpperCase()}`;
+    const rows = dataSource.getRepository(Order);
+    const saved = async () =>
+      (await rows.find({ where: { instrument: met }, order: { createdAt: 'ASC' } })).map(
+        (o) => `${o.ownerId} ${o.status} ${Number(o.remainingQuantity)}`,
+      );
+    const one = engine();
+    for (const owner of ['ann', 'ben', 'cat', 'dan']) {
+      await one.submitOrder({ ...order('sell', 100, 2), instrument: met }, owner);
+    }
+
+    await one.submitOrder({ ...order('buy', 100, 5), instrument: met }, 'bob');
+    const after = ['ann filled 0', 'ben filled 0', 'cat partially_filled 1', 'dan open 2', 'bob filled 0'];
+    expect(await saved()).toEqual(after);
+
+    await rows.delete({ instrument: met, ownerId: 'dan' });
+    await expect(
+      one.submitOrder({ ...order('buy', 100, 3), instrument: met }, 'bob'),
+    ).rejects.toThrow();
+    expect(await saved()).toEqual(after.filter((line) => !line.startsWith('dan')));
+  });
+
   it('is protected by the database: one number cannot be used twice', async () => {
     const [trade] = await dataSource.getRepository(TradeRecord).find({ take: 1 });
 

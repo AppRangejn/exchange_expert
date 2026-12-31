@@ -5,6 +5,7 @@ import { OrdersService } from '../src/orders/orders.service';
 import { OrderBookService } from '../src/order-book/order-book.service';
 import { BookFeedService } from '../src/live-book/book-feed.service';
 import { InstrumentOwnershipService } from '../src/locks/instrument-ownership.service';
+import { fakeDb } from './setup/fake-db';
 import { noFundsCheck } from './setup/no-funds-check';
 
 // fake db that stores copies, like a real one:
@@ -27,6 +28,7 @@ function createService() {
     },
   };
 
+  const db = fakeDb((id) => rows.get(id), (o) => rows.set(o.id, o));
   const service = new OrdersService(
     fakeRepo as unknown as Repository<Order>,
     new OrderBookService(),
@@ -34,7 +36,7 @@ function createService() {
     {
       claim: async () => undefined,
       write: (_: string, work: (...args: unknown[]) => unknown) =>
-        work(fakeRepo, { insert: jest.fn() }, async () => 1),
+        work(fakeRepo, { insert: jest.fn() }, async () => 1, db),
     } as unknown as InstrumentOwnershipService,
     noFundsCheck,
   );

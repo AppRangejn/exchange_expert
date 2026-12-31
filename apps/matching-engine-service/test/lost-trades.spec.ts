@@ -1,7 +1,9 @@
 import { randomUUID } from 'crypto';
 import Redis from 'ioredis';
+import { AddressInfo, connect, createServer } from 'net';
 import { DataSource, DataSourceOptions } from 'typeorm';
 import { databaseOptions } from '../src/database/database.config';
+import { DATABASE_LIMITS } from '../src/database/database-limits';
 import { connectAndMigrate } from '../src/database/run-migrations';
 import { LostTradesService } from '../src/trades/lost-trades.service';
 import { SETTLEMENT_GROUP, TRADE_INSTRUMENTS, tradeStream } from '../src/trades/queue-names';
@@ -127,4 +129,42 @@ describe('lost trades', () => {
     await other.onModuleDestroy();
     expect(await round()).toEqual([id]);
   });
+
+  // Here and not in a file of its own: only one publisher works at a time in the
+  // whole database, and Jest runs files in parallel.
+  // Postgres closes a transaction which is silent for 3 s. Sent one by one, a
+  // hundred trades took longer: nothing was marked, and all of them went out again
+  it('do not appear when Redis is slow: a batch is sent once', async () => {
+    const redisPort = Number(process.env.REDIS_PORT ?? 6379);
+    const portBefore = process.env.REDIS_PORT;
+    // every answer of Redis comes 40 ms later
+    const proxy = createServer((socket) => {
+      const real = connect(redisPort, 'localhost');
+      socket.on('data', (data) => real.write(data));
+      real.on('data', (data) => setTimeout(() => socket.write(data), 40));
+      for (const side of [socket, real]) side.on('error', () => undefined);
+      socket.on('close', () => real.destroy());
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, resolve));
+    // the same tables, but with the time limits of a running engine
+    const limited = await new DataSource({
+      ...db.options,
+      extra: { ...db.options.extra, ...DATABASE_LIMITS },
+    } as DataSourceOptions).initialize();
+    process.env.REDIS_PORT = String((proxy.address() as AddressInfo).port);
+    const slow = new TradePublisherService(limited);
+    if (portBefore === undefined) delete process.env.REDIS_PORT;
+    else process.env.REDIS_PORT = portBefore;
+
+    const ids = await sentTrades(...Array.from({ length: 100 }, () => 0));
+    await db.query('update trades set "publishedAt" = null');
+    await slow.publishBacklog().catch(() => undefined);
+    await slow.publishBacklog().catch(() => undefined);
+    await slow.onModuleDestroy();
+    await limited.destroy();
+    proxy.close();
+
+    const entries = await redis.xrange(stream, '-', '+');
+    expect(entries.map(([, fields]) => JSON.parse(fields[1]).tradeId)).toEqual(ids);
+  }, 40_000);
 });

@@ -63,39 +63,54 @@ export class TradePublisherService implements OnModuleInit, OnModuleDestroy {
         take: BATCH_SIZE,
       });
 
-      const sent: string[] = [];
-      for (const trade of pending) {
-        try {
-          await this.send(trade);
-        } catch (err) {
-          // stop here to keep the order, what was sent stays marked
-          this.logger.warn(`Cannot publish trade ${trade.id}: ${(err as Error).message}`);
-          break;
-        }
-        this.logger.log({ message: 'trade published', traceId: trade.traceId, tradeId: trade.id });
-        sent.push(trade.id);
-      }
+      if (pending.length === 0) return 0;
+      const sent = await this.send(pending);
       // one query for the whole batch; a crash before the commit sends it again
       if (sent.length > 0) await trades.update({ id: In(sent) }, { publishedAt: new Date() });
       return sent.length;
     });
   }
 
-  private async send(trade: TradeRecord): Promise<void> {
-    const event = {
-      tradeId: trade.id,
-      instrument: trade.instrument,
-      seq: trade.seq,
-      buyOrderId: trade.buyOrderId,
-      sellOrderId: trade.sellOrderId,
-      buyerId: trade.buyerId,
-      sellerId: trade.sellerId,
-      price: trade.price,
-      quantity: trade.quantity,
-      executedAt: trade.executedAt,
-      traceId: trade.traceId ?? undefined,
-    };
-    await this.redis.sadd(TRADE_INSTRUMENTS, trade.instrument);
-    await this.redis.xadd(tradeStream(trade.instrument), '*', 'trade', JSON.stringify(event));
+  // The whole batch goes to Redis as one step and in the same order. One trade
+  // after another could take longer than Postgres lets a transaction be silent
+  // (3 s): nothing was marked then, and the same trades were sent again and again.
+  // Returns the ids of the trades which Redis took
+  private async send(batch: TradeRecord[]): Promise<string[]> {
+    const step = this.redis.multi();
+    step.sadd(TRADE_INSTRUMENTS, ...new Set(batch.map((trade) => trade.instrument)));
+    for (const trade of batch) {
+      step.xadd(tradeStream(trade.instrument), '*', 'trade', JSON.stringify(toEvent(trade)));
+    }
+    const [, ...answers] = (await step.exec()) ?? [];
+
+    const sent: string[] = [];
+    batch.forEach((trade, i) => {
+      const { traceId, id: tradeId } = trade;
+      const error = answers[i] ? answers[i][0] : new Error('no answer');
+      if (error) {
+        this.logger.warn(`Cannot publish trade ${tradeId}: ${error.message}`);
+        return;
+      }
+      this.logger.log({ message: 'trade published', traceId, tradeId });
+      sent.push(tradeId);
+    });
+    return sent;
   }
+}
+
+// what settlement gets, see SettleTradeDto there
+function toEvent(trade: TradeRecord) {
+  return {
+    tradeId: trade.id,
+    instrument: trade.instrument,
+    seq: trade.seq,
+    buyOrderId: trade.buyOrderId,
+    sellOrderId: trade.sellOrderId,
+    buyerId: trade.buyerId,
+    sellerId: trade.sellerId,
+    price: trade.price,
+    quantity: trade.quantity,
+    executedAt: trade.executedAt,
+    traceId: trade.traceId ?? undefined,
+  };
 }

@@ -460,6 +460,7 @@ These were found later, while testing the changes.
 | 63 | The container of the website could open PostgreSQL and Redis, and the password of PostgreSQL is public. Breaking into the website was enough to get all the data | Separate networks in `docker-compose.yml`, the one of the website has no way out | steps below |
 | 64 | The limit of subscribes was only for one connection, and one address can open 200. They got 3,420 full books of 3,000 price levels in 9 seconds | A limit for the whole address, 300 in 10 seconds | `subscribe.spec.ts` |
 | 65 | After a bug in the website itself the browser got its internal text (`Cannot read properties of null...`), and the log got nothing | The user sees a general text, the error with its stack goes to the log | `error-response.spec.ts` |
+| 66 | Answers with tokens, wallets and orders did not forbid a browser or a proxy to keep a copy | `Cache-Control: no-store` in every answer of the engines and of `/api` of the website | `no-store.spec.ts`, steps below |
 
 ### How to reproduce
 
@@ -522,6 +523,8 @@ Where the table names a test, the test repeats the problem. The rest is here.
 - **63**: run `docker compose exec frontend nc -z -w 2 exchange-db 5432; echo $?`. Before
   the fix it printed 0 (connected), now 1. `gateway 3003` instead of `exchange-db 5432`
   still gives 0.
+- **66**: run `curl -i localhost:3000/api/wallet` and `curl -i localhost:3001/wallet`. Before
+  the fix there was no `Cache-Control` in the answers.
 - **55**: run `docker compose stop settlement-service` and make a trade. Open Redis with
   `docker compose exec redis sh -c 'REDISCLI_AUTH=$(cat /keys/redis/redis-password) redis-cli'`,
   type `config set maxmemory 1` and start settlement again. The trade is settled, before

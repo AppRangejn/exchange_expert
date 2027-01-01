@@ -14,6 +14,12 @@ const nextConfig = {
         { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
       ],
     },
+    {
+      // Wallets, orders and login cookies: no browser or proxy on the way may keep a
+      // copy. Next.js itself does this only for pages
+      source: '/api/:path*',
+      headers: [{ key: 'Cache-Control', value: 'no-store' }],
+    },
   ],
 };
 module.exports = nextConfig;

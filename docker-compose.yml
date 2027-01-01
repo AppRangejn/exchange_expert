@@ -8,6 +8,7 @@ x-logging: &logging
 services:
   exchange-db:
     logging: *logging
+    networks: [data]
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: exchange
@@ -28,6 +29,7 @@ services:
 
   redis:
     logging: *logging
+    networks: [data]
     image: redis:7-alpine
     # - every change is written to disk: queued trades must survive a restart
     # - full memory: new data is refused, nothing is deleted. Trades then wait in
@@ -72,6 +74,7 @@ services:
 
   matching-engine-service:
     logging: *logging
+    networks: [data, site]
     build: ./apps/matching-engine-service
     # your own values go to .env next to the example, they replace the example
     env_file: &engine-env
@@ -106,6 +109,7 @@ services:
   # second instance, takes over when the first one is down
   matching-engine-2:
     logging: *logging
+    networks: [data, site]
     build: ./apps/matching-engine-service
     env_file: *engine-env
     environment:
@@ -126,6 +130,7 @@ services:
   # nginx: the only entrance to the website and to both engines
   gateway:
     logging: *logging
+    networks: [default, site] # "default" is for the open ports
     image: nginx:1.28-alpine
     volumes:
       - ./apps/gateway/nginx.conf:/etc/nginx/nginx.conf:ro
@@ -146,6 +151,7 @@ services:
 
   settlement-service:
     logging: *logging
+    networks: [data, site]
     build: ./apps/settlement-service
     env_file:
       - ./apps/settlement-service/.env.example
@@ -174,6 +180,7 @@ services:
 
   frontend:
     logging: *logging
+    networks: [site]
     build:
       context: ./apps/frontend
       args:
@@ -194,6 +201,15 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+
+# The website is what strangers talk to, and it needs neither the database nor
+# Redis. If somebody breaks into it, they must not reach them either
+networks:
+  data:
+  # No way out of this network, also not to the ports of this computer: with Docker
+  # Desktop a container could open the database there, at host.docker.internal:5433
+  site:
+    internal: true
 
 volumes:
   exchange-db-data:

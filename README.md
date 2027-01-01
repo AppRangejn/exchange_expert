@@ -366,6 +366,8 @@ owner, the queue gets only finished trades.
   them on port 3001.
 - Redis has a random password, made on the first start. Only the engines and
   settlement can read it.
+- The website container is in its own network. It reaches nginx, the engines and
+  settlement, but not PostgreSQL, Redis or the internet.
 - The website, the engines and settlement don't run as root, and their images have no
   sources and no development tools.
 - After a crash or a restart of Docker every container starts again. The services
@@ -454,6 +456,7 @@ These were found later, while testing the changes.
 | 60 | For every order the whole book was copied, sorted and sent to everybody who watched it. At 200 requests a second half of the orders waited more than 2 s | Only orders with a fitting price are sorted, updates go out at most every 50 ms | `matcher.spec.ts`, `book-announcer.spec.ts`, `live-book.spec.ts` |
 | 61 | Every viewer who asked for a book took a place in the queue of the orders, and this needs no login. With 3000 price levels and 190 WebSockets asking again and again, 200 of 222 orders got 503 | Viewers get the last book which was sent, without the queue | `subscribe.spec.ts` |
 | 62 | While the database was down, a new viewer got no book, although the engine had it: the trades were read first, and their error stopped the answer | The book goes first. The trades are sent when the database is back | `trade-tape.spec.ts`, steps below |
+| 63 | The container of the website could open PostgreSQL and Redis, and the password of PostgreSQL is public. Breaking into the website was enough to get all the data | Separate networks in `docker-compose.yml`, the one of the website has no way out | steps below |
 
 ### How to reproduce
 
@@ -513,6 +516,9 @@ Where the table names a test, the test repeats the problem. The rest is here.
 - **62**: run `docker compose pause exchange-db` and open `/orderbook`. Before the fix the
   book did not appear. Then run `docker compose unpause exchange-db`: the trades appear
   without a reload.
+- **63**: run `docker compose exec frontend nc -z -w 2 exchange-db 5432; echo $?`. Before
+  the fix it printed 0 (connected), now 1. `gateway 3003` instead of `exchange-db 5432`
+  still gives 0.
 - **55**: run `docker compose stop settlement-service` and make a trade. Open Redis with
   `docker compose exec redis sh -c 'REDISCLI_AUTH=$(cat /keys/redis/redis-password) redis-cli'`,
   type `config set maxmemory 1` and start settlement again. The trade is settled, before

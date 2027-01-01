@@ -9,6 +9,7 @@ import {
 import { Server, Socket } from 'socket.io';
 import { Repository } from 'typeorm';
 import { diffBooks } from './book-delta';
+import { AddressLimit } from './address-limit';
 import { SubscribeLimit } from './subscribe-limit';
 import { TradeTape } from './trade-tape';
 import { BookFeedService } from './book-feed.service';
@@ -16,6 +17,7 @@ import { BookDepth } from '../order-book/order-book.types';
 import { INSTRUMENT_PATTERN } from '../order-book/instrument';
 import { TradeRecord } from '../database/entities/trade.entity';
 import { OrdersService } from '../orders/orders.service';
+import { userAddress } from '../config/user-address';
 import { WEBSOCKET_OPTIONS } from '../config/websocket-options';
 
 const RESEND_MS = 5000;
@@ -36,6 +38,7 @@ export class LiveBookGateway implements OnGatewayConnection, OnModuleInit, OnMod
   // books being loaded right now: viewers who come together share one request
   private readonly loading = new Map<string, Promise<BookDepth | null>>();
   private readonly subscribeLimit = new SubscribeLimit();
+  private readonly addressLimit = new AddressLimit();
   private readonly tape: TradeTape;
 
   constructor(
@@ -119,6 +122,8 @@ export class LiveBookGateway implements OnGatewayConnection, OnModuleInit, OnMod
     if (typeof instrument !== 'string' || !INSTRUMENT_PATTERN.test(instrument)) return;
     // not answered, not disconnected: a real page asks again in 2 s
     if (!this.subscribeLimit.allows(client)) return;
+    const address = userAddress(client.request);
+    if (!address || !this.addressLimit.allows(address)) return;
 
     // one connection watches one instrument: leave the previous one. Other
     // rooms (the own id, the wallet) do not look like an instrument

@@ -5,11 +5,14 @@ import { BookFeedService } from '../src/live-book/book-feed.service';
 import { LiveBookGateway } from '../src/live-book/live-book.gateway';
 import { PublicTrade } from '../src/order-book/order-book.types';
 import { OrdersService } from '../src/orders/orders.service';
+import { requestFrom } from './setup/request-from';
 
 interface Query {
   where: { instrument: string; seq: FindOperator<number> };
   take: number;
 }
+
+const request = requestFrom('203.0.113.1');
 
 // one viewer watches ABC; "saved" are the trades in the database
 async function setup(savedBefore: number[]) {
@@ -45,7 +48,7 @@ async function setup(savedBefore: number[]) {
   await gateway.onModuleInit();
   gateway.onModuleDestroy(); // no timer, the test calls the check itself
   await gateway.subscribe(
-    { rooms: new Set(), join: async () => undefined, emit } as unknown as Socket,
+    { rooms: new Set(), join: async () => undefined, emit, request } as unknown as Socket,
     'ABC',
   );
 
@@ -125,7 +128,7 @@ describe('missed trades', () => {
     const { gateway, seen, find, trade, check } = await setup([1]);
     trade(2, true);
     const emit = jest.fn();
-    const viewer = { rooms: new Set(), join: async () => undefined, emit } as unknown as Socket;
+    const viewer = { rooms: new Set(), join: async () => undefined, emit, request } as unknown as Socket;
     find.mockRejectedValueOnce(new Error('db is down'));
 
     await gateway.subscribe(viewer, 'ABC');
@@ -145,7 +148,7 @@ describe('missed trades', () => {
     await check();
 
     find.mockRejectedValueOnce(new Error('db is down'));
-    const viewer = { rooms: new Set(), join: async () => undefined, emit: jest.fn() };
+    const viewer = { rooms: new Set(), join: async () => undefined, emit: jest.fn(), request };
     await gateway.subscribe(viewer as unknown as Socket, 'ABC');
     answer([{ seq: 2 }]);
     await new Promise((resolve) => setImmediate(resolve));

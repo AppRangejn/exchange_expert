@@ -357,8 +357,9 @@ owner, the queue gets only finished trades.
   user can wait in the books.
 - The live book needs no login, so nginx keeps at most 200 open WebSockets from
   one address and 2,000 in total, above that the answer is 429. Long polling is
-  switched off. One connection can subscribe 20 times in 10 seconds, and a message
-  from a client can be at most 4 KB.
+  switched off. One connection can subscribe 20 times in 10 seconds, all connections
+  of one address together 300 times (`SUBSCRIBES_PER_ADDRESS`), and a message from a
+  client can be at most 4 KB.
 - Logs are JSON, one trace ID goes from the order to the money movement.
 - `/metrics` and `/status` of the engines and settlement, Swagger and
   reconciliation need no login, so they are reachable only from the same computer:
@@ -457,6 +458,7 @@ These were found later, while testing the changes.
 | 61 | Every viewer who asked for a book took a place in the queue of the orders, and this needs no login. With 3000 price levels and 190 WebSockets asking again and again, 200 of 222 orders got 503 | Viewers get the last book which was sent, without the queue | `subscribe.spec.ts` |
 | 62 | While the database was down, a new viewer got no book, although the engine had it: the trades were read first, and their error stopped the answer | The book goes first. The trades are sent when the database is back | `trade-tape.spec.ts`, steps below |
 | 63 | The container of the website could open PostgreSQL and Redis, and the password of PostgreSQL is public. Breaking into the website was enough to get all the data | Separate networks in `docker-compose.yml`, the one of the website has no way out | steps below |
+| 64 | The limit of subscribes was only for one connection, and one address can open 200. They got 3,420 full books of 3,000 price levels in 9 seconds | A limit for the whole address, 300 in 10 seconds | `subscribe.spec.ts` |
 
 ### How to reproduce
 
@@ -599,4 +601,6 @@ reconciliation answered `ok`.
   it together with https.
 - Somebody can keep a user from logging in with 30 wrong passwords an hour from
   several addresses. A second factor would fix it.
+- One address can still ask for its 300 books in the same second. With 3,000 price levels
+  orders then wait up to 1.5 s, once in 10 seconds.
 - A broken network between the two engines was not tested.

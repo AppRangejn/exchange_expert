@@ -1,6 +1,7 @@
 import { DataSource, Repository } from 'typeorm';
 import { InstrumentOwnershipService } from '../src/locks/instrument-ownership.service';
 import { RedisLockService } from '../src/locks/redis-lock.service';
+import { AddressLimit } from '../src/live-book/address-limit';
 import { BookFeedService } from '../src/live-book/book-feed.service';
 import { Order } from '../src/database/entities/order.entity';
 import { OrderBookService } from '../src/order-book/order-book.service';
@@ -19,6 +20,7 @@ const start = {
       {} as InstrumentOwnershipService,
       noFundsCheck,
     ),
+  SUBSCRIBES_PER_ADDRESS: () => new AddressLimit(),
   OWNER_TTL_MS: () => new InstrumentOwnershipService({} as RedisLockService, {} as DataSource),
 };
 

@@ -1,3 +1,4 @@
+import type { IncomingMessage } from 'http';
 import { Socket } from 'socket.io';
 import { Repository } from 'typeorm';
 import { BookFeedService } from '../src/live-book/book-feed.service';
@@ -5,6 +6,7 @@ import { TradeRecord } from '../src/database/entities/trade.entity';
 import { LiveBookGateway } from '../src/live-book/live-book.gateway';
 import { BookDepth } from '../src/order-book/order-book.types';
 import { OrdersService } from '../src/orders/orders.service';
+import { requestFrom } from './setup/request-from';
 
 function setup() {
   const find = jest.fn(async () => []);
@@ -20,6 +22,7 @@ function setup() {
     join: async (room: string) => void rooms.add(room),
     leave: async (room: string) => void rooms.delete(room),
     emit: jest.fn(),
+    request: requestFrom('203.0.113.1'),
   } as unknown as Socket;
   return { gateway, client, rooms, find };
 }
@@ -45,6 +48,49 @@ describe('subscribing to a book', () => {
   });
 });
 
+describe('many connections of one address', () => {
+  afterEach(() => {
+    delete process.env.SUBSCRIBES_PER_ADDRESS;
+    jest.restoreAllMocks();
+  });
+
+  // nginx stands between: for the engine every connection comes from 172.18.0.5
+  async function visit() {
+    process.env.SUBSCRIBES_PER_ADDRESS = '3';
+    const { gateway, find } = setup();
+    return async (request: IncomingMessage) => {
+      find.mockClear();
+      const viewer = { rooms: new Set(), join: async () => undefined, emit: jest.fn(), request };
+      await gateway.subscribe(viewer as unknown as Socket, 'AAPL');
+      return find.mock.calls.length > 0; // was it answered?
+    };
+  }
+
+  it('ask for the book only so often together, others are not affected', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    const answered = await visit();
+    const from = (address: string) => answered(requestFrom('172.18.0.5', address));
+
+    for (let i = 0; i < 3; i++) expect(await from('203.0.113.1')).toBe(true);
+    expect(await from('203.0.113.1')).toBe(false);
+    expect(await from('203.0.113.2')).toBe(true);
+
+    now.mockReturnValue(1_010_000);
+    expect(await from('203.0.113.1')).toBe(true);
+  });
+
+  it('cannot pretend to be others with a made-up header', async () => {
+    const answered = await visit();
+    for (let i = 0; i < 3; i++) await answered(requestFrom('203.0.113.1', `198.51.100.${i}`));
+    expect(await answered(requestFrom('203.0.113.1', '198.51.100.9'))).toBe(false);
+  });
+
+  it('does nothing for a connection which is closed already', async () => {
+    const answered = await visit();
+    expect(await answered(requestFrom(undefined))).toBe(false);
+  });
+});
+
 describe('the full book for a new viewer', () => {
   const book = (seq: number): BookDepth => ({
     seq,
@@ -67,7 +113,7 @@ describe('the full book for a new viewer', () => {
     // a new viewer comes, the answer is the number of the book they got
     const view = async (instrument = 'AAPL') => {
       const emit = jest.fn();
-      const client = { rooms: new Set(), join: async () => undefined, emit };
+      const client = { rooms: new Set(), join: async () => undefined, emit, request: requestFrom('203.0.113.1') };
       await gateway.subscribe(client as unknown as Socket, instrument);
       const snapshot = emit.mock.calls.find(([event]) => event === 'snapshot');
       return (snapshot?.[1] as BookDepth | undefined)?.seq;

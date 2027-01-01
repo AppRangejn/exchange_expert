@@ -33,6 +33,8 @@ export class LiveBookGateway implements OnGatewayConnection, OnModuleInit, OnMod
   private resending = false;
   // the book last sent to each room, the next change is counted from it
   private readonly sent = new Map<string, BookDepth>();
+  // books being loaded right now: viewers who come together share one request
+  private readonly loading = new Map<string, Promise<BookDepth | null>>();
   private readonly subscribeLimit = new SubscribeLimit();
   private readonly tape: TradeTape;
 
@@ -64,6 +66,8 @@ export class LiveBookGateway implements OnGatewayConnection, OnModuleInit, OnMod
   // with, so the whole book goes out
   sendChanges(instrument: string, depth: BookDepth): void {
     const previous = this.sent.get(instrument);
+    // repeated, or overtaken by a newer one which resendSeqs() found in Redis
+    if (previous && depth.seq <= previous.seq) return;
     this.sent.set(instrument, depth);
     const room = this.server.to(instrument);
     if (previous) room.emit('delta', diffBooks(previous, depth));
@@ -89,6 +93,9 @@ export class LiveBookGateway implements OnGatewayConnection, OnModuleInit, OnMod
         void this.orders.getDepth(room).catch(() => undefined);
         void this.sendMissedTrades(room).catch(() => undefined);
         const stored = await this.feed.latest(room).catch(() => null);
+        // An update can get lost on its way to us. New viewers get our last book,
+        // so it must catch up, or they would stay behind for good
+        if (stored && this.sent.has(room)) this.sendChanges(room, stored);
         // only to our own clients, every instance does this for itself
         if (stored) this.server.to(room).emit('head', stored.seq);
       }
@@ -123,12 +130,38 @@ export class LiveBookGateway implements OnGatewayConnection, OnModuleInit, OnMod
     client.emit('trades', await this.tape.recent(instrument));
 
     // full picture on request; later changes arrive as 'delta'
-    try {
-      client.emit('snapshot', await this.orders.getDepth(instrument));
-    } catch {
-      // another instance owns it: send the last book it published
-      const stored = await this.feed.latest(instrument).catch(() => null);
-      if (stored) client.emit('snapshot', stored);
+    const book = await this.fullBook(instrument);
+    if (book) client.emit('snapshot', book);
+  }
+
+  // Anybody can ask for a book, without a login. So viewers get the last one
+  // which was sent: it costs nothing, and the next 'delta' is counted from it.
+  // Reading it from the engine takes a place in the queue of the orders
+  private async fullBook(instrument: string): Promise<BookDepth | null> {
+    const last = this.sent.get(instrument);
+    if (last) return last;
+
+    let loading = this.loading.get(instrument);
+    if (!loading) {
+      loading = this.loadBook(instrument).finally(() => this.loading.delete(instrument));
+      this.loading.set(instrument, loading);
     }
+    return loading;
+  }
+
+  // nothing was sent yet since this instance started
+  private async loadBook(instrument: string): Promise<BookDepth | null> {
+    const book = await this.orders
+      .getDepth(instrument)
+      // another instance owns it: the last book it published
+      .catch(() => this.feed.latest(instrument))
+      .catch(() => null);
+
+    // an update came while we were waiting, the next one is counted from it
+    const last = this.sent.get(instrument);
+    if (last) return last;
+    // 0 = no orders with this name. Not kept: anybody can make up names
+    if (book && book.seq > 0) this.sent.set(instrument, book);
+    return book;
   }
 }

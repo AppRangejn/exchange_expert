@@ -452,6 +452,7 @@ These were found later, while testing the changes.
 | 58 | With a frozen Redis an order waited for the rate limit. The user got 504 after 8 s, and the order was saved when Redis came back. A login waited too | A limit of 1 s, then 503 | `frozen-redis.spec.ts`, steps below |
 | 59 | Trades went to the queue one by one inside a transaction. With a slow Redis it took longer than the 3 s which PostgreSQL allows, so nothing was marked and the same trades were sent again and again | The whole batch is sent as one step | `lost-trades.spec.ts` |
 | 60 | For every order the whole book was copied, sorted and sent to everybody who watched it. At 200 requests a second half of the orders waited more than 2 s | Only orders with a fitting price are sorted, updates go out at most every 50 ms | `matcher.spec.ts`, `book-announcer.spec.ts`, `live-book.spec.ts` |
+| 61 | Every viewer who asked for a book took a place in the queue of the orders, and this needs no login. With 3000 price levels and 190 WebSockets asking again and again, 200 of 222 orders got 503 | Viewers get the last book which was sent, without the queue | `subscribe.spec.ts` |
 
 ### How to reproduce
 

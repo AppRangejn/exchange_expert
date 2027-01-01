@@ -26,6 +26,12 @@ export class TradeTape {
     return recent;
   }
 
+  // Somebody did not get the history, the database did not answer. missed() will
+  // find the last trades again, for everybody: the page ignores repeats
+  sendAgain(instrument: string): void {
+    this.sentUpTo.set(instrument, 0);
+  }
+
   // a trade was announced and sent. After a gap the number stays where it was,
   // so missed() will find what is in between
   sent(instrument: string, seq: number): void {
@@ -42,8 +48,10 @@ export class TradeTape {
     try {
       const missed = await this.load(instrument, from);
       const newest = missed[0]?.seq ?? 0;
-      // more could have been sent while we were reading
-      this.sentUpTo.set(instrument, Math.max(newest, this.sentUpTo.get(instrument) ?? 0));
+      const now = this.sentUpTo.get(instrument) ?? 0;
+      // more could have been sent while we were reading. Less = sendAgain() was
+      // called: this answer starts too late for it, the next one will not
+      if (now >= from) this.sentUpTo.set(instrument, Math.max(newest, now));
       return missed;
     } finally {
       this.loading.delete(instrument);

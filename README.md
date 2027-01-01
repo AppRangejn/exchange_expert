@@ -453,6 +453,7 @@ These were found later, while testing the changes.
 | 59 | Trades went to the queue one by one inside a transaction. With a slow Redis it took longer than the 3 s which PostgreSQL allows, so nothing was marked and the same trades were sent again and again | The whole batch is sent as one step | `lost-trades.spec.ts` |
 | 60 | For every order the whole book was copied, sorted and sent to everybody who watched it. At 200 requests a second half of the orders waited more than 2 s | Only orders with a fitting price are sorted, updates go out at most every 50 ms | `matcher.spec.ts`, `book-announcer.spec.ts`, `live-book.spec.ts` |
 | 61 | Every viewer who asked for a book took a place in the queue of the orders, and this needs no login. With 3000 price levels and 190 WebSockets asking again and again, 200 of 222 orders got 503 | Viewers get the last book which was sent, without the queue | `subscribe.spec.ts` |
+| 62 | While the database was down, a new viewer got no book, although the engine had it: the trades were read first, and their error stopped the answer | The book goes first. The trades are sent when the database is back | `trade-tape.spec.ts`, steps below |
 
 ### How to reproduce
 
@@ -509,6 +510,9 @@ Where the table names a test, the test repeats the problem. The rest is here.
   answer and run `docker compose unpause redis`. Before the fix the answer was 504 after
   8 seconds and "My orders" showed the order later. Now it is 503 after a second, and the
   order is not saved.
+- **62**: run `docker compose pause exchange-db` and open `/orderbook`. Before the fix the
+  book did not appear. Then run `docker compose unpause exchange-db`: the trades appear
+  without a reload.
 - **55**: run `docker compose stop settlement-service` and make a trade. Open Redis with
   `docker compose exec redis sh -c 'REDISCLI_AUTH=$(cat /keys/redis/redis-password) redis-cli'`,
   type `config set maxmemory 1` and start settlement again. The trade is settled, before

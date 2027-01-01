@@ -127,11 +127,17 @@ export class LiveBookGateway implements OnGatewayConnection, OnModuleInit, OnMod
     }
     await client.join(instrument);
 
-    client.emit('trades', await this.tape.recent(instrument));
-
-    // full picture on request; later changes arrive as 'delta'
+    // Full picture on request; later changes arrive as 'delta'. Before the trades:
+    // they are only in the database, and the book is shown without it too
     const book = await this.fullBook(instrument);
     if (book) client.emit('snapshot', book);
+
+    try {
+      client.emit('trades', await this.tape.recent(instrument));
+    } catch {
+      // the page has its book and will not ask again: resendSeqs() sends them
+      this.tape.sendAgain(instrument);
+    }
   }
 
   // Anybody can ask for a book, without a login. So viewers get the last one

@@ -50,6 +50,7 @@ async function setup(savedBefore: number[]) {
   );
 
   return {
+    gateway,
     saved,
     seen,
     find,
@@ -116,6 +117,40 @@ describe('missed trades', () => {
 
     fail(new Error('db is down'));
     await check(); // the failed question ends here at the latest
+    await check();
+    expect(seen).toEqual([1]);
+  });
+
+  it('sends the book without the database, and the trades when it is back', async () => {
+    const { gateway, seen, find, trade, check } = await setup([1]);
+    trade(2, true);
+    const emit = jest.fn();
+    const viewer = { rooms: new Set(), join: async () => undefined, emit } as unknown as Socket;
+    find.mockRejectedValueOnce(new Error('db is down'));
+
+    await gateway.subscribe(viewer, 'ABC');
+    expect(emit.mock.calls.map(([event]) => event)).toEqual(['snapshot']);
+
+    seen.length = 0;
+    await check();
+    expect(seen).toEqual([2, 1]); // the whole history, not only what is new
+    await check(); // and only once
+    expect(seen).toEqual([2, 1]);
+  });
+
+  it('does not forget a new viewer while an older question is still open', async () => {
+    const { gateway, seen, find, check } = await setup([1]);
+    let answer: (trades: { seq: number }[]) => void = () => undefined;
+    find.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await check();
+
+    find.mockRejectedValueOnce(new Error('db is down'));
+    const viewer = { rooms: new Set(), join: async () => undefined, emit: jest.fn() };
+    await gateway.subscribe(viewer as unknown as Socket, 'ABC');
+    answer([{ seq: 2 }]);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    seen.length = 0;
     await check();
     expect(seen).toEqual([1]);
   });

@@ -8,11 +8,14 @@ const RETRY_MS = 1000;
 // also published by settlement-service (trade-consumer.service.ts)
 const WALLET_CHANNEL = 'wallet-feed';
 
-// store and announce as one step, and never let an older book replace a newer one
+// Store and announce as one step, and never let an older book replace a newer one.
+// The number has its own key: a book can be large, and nobody has to read all of
+// it only to compare the numbers
 const PUBLISH_SCRIPT = `
-local old = redis.call('get', KEYS[1])
-if old and cjson.decode(old).seq >= tonumber(ARGV[1]) then return 0 end
+local old = redis.call('get', KEYS[2])
+if old and tonumber(old) >= tonumber(ARGV[1]) then return 0 end
 redis.call('set', KEYS[1], ARGV[2])
+redis.call('set', KEYS[2], ARGV[1])
 redis.call('publish', ARGV[3], ARGV[4])
 return 1`;
 
@@ -35,8 +38,9 @@ export class BookFeedService implements OnApplicationShutdown {
     this.client
       .eval(
         PUBLISH_SCRIPT,
-        1,
+        2,
         `book:${instrument}`,
+        `book-seq:${instrument}`,
         depth.seq,
         JSON.stringify(depth),
         CHANNEL,
@@ -79,6 +83,12 @@ export class BookFeedService implements OnApplicationShutdown {
   async latest(instrument: string): Promise<BookDepth | null> {
     const value = await this.client.get(`book:${instrument}`);
     return value ? (JSON.parse(value) as BookDepth) : null;
+  }
+
+  // the number of the latest book, without the book
+  async latestSeq(instrument: string): Promise<number | null> {
+    const value = await this.client.get(`book-seq:${instrument}`);
+    return value === null ? null : Number(value);
   }
 
   async onBook(listener: (instrument: string, depth: BookDepth) => void): Promise<void> {

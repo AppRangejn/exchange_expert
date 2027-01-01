@@ -102,7 +102,7 @@ describe('the full book for a new viewer', () => {
     const depth = jest.fn(getDepth);
     const gateway = new LiveBookGateway(
       { getDepth: depth } as unknown as OrdersService,
-      { latest } as unknown as BookFeedService,
+      { latest, latestSeq: async () => (await latest())?.seq ?? null } as unknown as BookFeedService,
       { find: async () => [] } as unknown as Repository<TradeRecord>,
     );
     const room = jest.fn();

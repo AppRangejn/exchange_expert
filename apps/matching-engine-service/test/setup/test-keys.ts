@@ -8,11 +8,15 @@ const SCRIPT = join(__dirname, '../../../keys/make-keys.mjs');
 export function makeKeys(folder = mkdtempSync(join(tmpdir(), 'keys-'))) {
   const wallet = join(folder, 'wallet');
   const redis = join(folder, 'redis');
-  const output = execFileSync('node', [SCRIPT, folder, wallet, redis], { encoding: 'utf8' });
+  const database = join(folder, 'database');
+  const output = execFileSync('node', [SCRIPT, folder, wallet, redis, database], {
+    encoding: 'utf8',
+  });
   return {
     folder,
     walletSecretFile: join(wallet, 'wallet-secret'),
     redisPasswordFile: join(redis, 'redis-password'),
+    databasePasswordFile: join(database, 'database-password'),
     output,
   };
 }

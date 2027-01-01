@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { ask } from '@/lib/ask';
 import { checkOrder } from '@/lib/orders/check-order';
 import { newOrderId } from '@/lib/orders/new-order-id';
 
@@ -46,17 +47,16 @@ export function useSubmitOrder() {
     setSending(true);
     setResult(null);
     try {
-      const res = await fetch('/api/orders', {
+      const answer = await ask<unknown[]>('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ instrument, side, price, quantity, clientOrderId }),
       }).catch(() => null);
       // nobody knows whether the order was saved
-      if (!res || res.status === 504) throw new Error(NO_ANSWER);
-      const data = await res.json();
+      if (!answer || answer.status === 504) throw new Error(NO_ANSWER);
+      const { ok, data: trades } = answer;
       // show what the server says: not logged in, bad price...
-      if (!res.ok) throw new Error(data.error);
-      const trades = data;
+      if (!ok) throw new Error(trades.error);
       attempt.current = null; // the same order again is a new one
       setResult({ ok: true, text: `Заявку прийнято. Угод: ${trades.length}` });
     } catch (err) {

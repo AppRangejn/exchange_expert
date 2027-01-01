@@ -95,12 +95,17 @@ export class LiveBookGateway implements OnGatewayConnection, OnModuleInit, OnMod
         // must not hold back the numbers of the others
         void this.orders.getDepth(room).catch(() => undefined);
         void this.sendMissedTrades(room).catch(() => undefined);
-        const stored = await this.feed.latest(room).catch(() => null);
+        const seq = await this.feed.latestSeq(room).catch(() => null);
+        if (seq === null) continue;
         // An update can get lost on its way to us. New viewers get our last book,
         // so it must catch up, or they would stay behind for good
-        if (stored && this.sent.has(room)) this.sendChanges(room, stored);
+        const ours = this.sent.get(room);
+        if (ours && ours.seq < seq) {
+          const stored = await this.feed.latest(room).catch(() => null);
+          if (stored) this.sendChanges(room, stored);
+        }
         // only to our own clients, every instance does this for itself
-        if (stored) this.server.to(room).emit('head', stored.seq);
+        this.server.to(room).emit('head', seq);
       }
     } finally {
       this.resending = false;

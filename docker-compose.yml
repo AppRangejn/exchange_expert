@@ -5,6 +5,13 @@ x-logging: &logging
     max-size: '10m'
     max-file: '3'
 
+# Our own programs need no rights of root and no more memory than this. Somebody
+# who breaks into one cannot get more rights, or take the memory of the others
+x-limited: &limited
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  mem_limit: 1g
+
 services:
   exchange-db:
     logging: *logging
@@ -12,9 +19,13 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: exchange
-      POSTGRES_PASSWORD: exchange
+      # only for a new database, see database-password
+      POSTGRES_PASSWORD_FILE: /keys/database/database-password
       POSTGRES_DB: exchange
+    security_opt: [no-new-privileges:true]
     restart: unless-stopped
+    depends_on:
+      keys: { condition: service_completed_successfully }
     healthcheck:
       # by address: during the first start a temporary server answers on the socket
       test: pg_isready -h 127.0.0.1 -U exchange
@@ -22,10 +33,33 @@ services:
       timeout: 3s
       retries: 20
     ports:
-      # only for this computer: the password is public
+      # only for this computer, for the tests
       - '127.0.0.1:5433:5432'
     volumes:
       - exchange-db-data:/var/lib/postgresql/data
+      - database-password:/keys/database:ro
+      - database-socket:/var/run/postgresql
+
+  # Gives the database the password from the "keys" job, then exits. PostgreSQL itself
+  # reads it only when the database is created, and an older one had a public password.
+  # The socket is the way in without a password, nobody else has it
+  database-password:
+    logging: *logging
+    image: postgres:16-alpine
+    network_mode: none
+    security_opt: [no-new-privileges:true]
+    environment: { PGUSER: exchange }
+    command:
+      - sh
+      - -ec
+      - >-
+        echo "alter user exchange password :'new'" |
+        psql -q -v ON_ERROR_STOP=1 -v new="$$(cat /keys/database/database-password)"
+    volumes:
+      - database-password:/keys/database:ro
+      - database-socket:/var/run/postgresql
+    depends_on:
+      exchange-db: { condition: service_healthy }
 
   redis:
     logging: *logging
@@ -46,6 +80,7 @@ services:
     volumes:
       - redis-data:/data
       - redis-password:/keys/redis:ro
+    security_opt: [no-new-privileges:true]
     restart: unless-stopped
     depends_on:
       keys: { condition: service_completed_successfully }
@@ -64,15 +99,17 @@ services:
   keys:
     logging: *logging
     image: node:24-alpine
-    command: node /app/make-keys.mjs /keys/tokens /keys/wallet /keys/redis
+    command: node /app/make-keys.mjs /keys/tokens /keys/wallet /keys/redis /keys/database
     network_mode: none
     volumes:
       - ./apps/keys:/app:ro
       - token-keys:/keys/tokens
       - wallet-secret:/keys/wallet
       - redis-password:/keys/redis
+      - database-password:/keys/database
 
   matching-engine-service:
+    <<: *limited
     logging: *logging
     networks: [data, site]
     build: ./apps/matching-engine-service
@@ -83,6 +120,7 @@ services:
         required: false
     environment:
       DATABASE_HOST: exchange-db
+      DATABASE_PASSWORD_FILE: /keys/database/database-password
       REDIS_HOST: redis
       TOKEN_KEYS_DIR: /keys/tokens
       WALLET_SECRET_FILE: /keys/wallet/wallet-secret
@@ -91,9 +129,10 @@ services:
       - token-keys:/keys/tokens:ro
       - wallet-secret:/keys/wallet:ro
       - redis-password:/keys/redis:ro
+      - database-password:/keys/database:ro
     restart: unless-stopped
     depends_on: &needs-keys
-      exchange-db: { condition: service_healthy }
+      database-password: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
       keys: { condition: service_completed_successfully }
     healthcheck: &engine-health
@@ -108,12 +147,14 @@ services:
 
   # second instance, takes over when the first one is down
   matching-engine-2:
+    <<: *limited
     logging: *logging
     networks: [data, site]
     build: ./apps/matching-engine-service
     env_file: *engine-env
     environment:
       DATABASE_HOST: exchange-db
+      DATABASE_PASSWORD_FILE: /keys/database/database-password
       REDIS_HOST: redis
       TOKEN_KEYS_DIR: /keys/tokens
       WALLET_SECRET_FILE: /keys/wallet/wallet-secret
@@ -129,6 +170,8 @@ services:
 
   # nginx: the only entrance to the website and to both engines
   gateway:
+    <<: *limited
+    cap_add: [CHOWN, SETGID, SETUID] # the workers of nginx run as another user
     logging: *logging
     networks: [default, site] # "default" is for the open ports
     image: nginx:1.28-alpine
@@ -150,6 +193,7 @@ services:
       # 3003 is only for the website, see nginx.conf. Never publish it
 
   settlement-service:
+    <<: *limited
     logging: *logging
     networks: [data, site]
     build: ./apps/settlement-service
@@ -158,12 +202,14 @@ services:
       - path: ./apps/settlement-service/.env
         required: false
     environment:
+      LEDGER_DATABASE_PASSWORD_FILE: /keys/database/database-password
       WALLET_SECRET_FILE: /keys/wallet/wallet-secret
       REDIS_PASSWORD_FILE: /keys/redis/redis-password
     volumes:
       # not the token keys: this service has no need for them
       - wallet-secret:/keys/wallet:ro
       - redis-password:/keys/redis:ro
+      - database-password:/keys/database:ro
     restart: unless-stopped
     depends_on: *needs-keys
     healthcheck:
@@ -179,6 +225,7 @@ services:
       - '127.0.0.1:3002:3002'
 
   frontend:
+    <<: *limited
     logging: *logging
     networks: [site]
     build:
@@ -217,3 +264,5 @@ volumes:
   token-keys:
   wallet-secret:
   redis-password:
+  database-password:
+  database-socket:

@@ -50,6 +50,7 @@ export class ReconciliationService {
     return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
       // more than usual, and only for this transaction
       await manager.query(`set local statement_timeout = ${RECONCILIATION_MS}`);
+      await this.checkEngineStarted(manager);
       const totals = await this.totals(manager, from, to);
       const unbalancedAssets = await this.unbalancedAssets(manager);
       const wrongWallets = await this.wrongWallets(manager);
@@ -69,6 +70,13 @@ export class ReconciliationService {
         unmatchedTrades,
       };
     });
+  }
+
+  // On the very first start settlement can be ready before the engine has made its
+  // tables, and there is nothing to compare with yet
+  private async checkEngineStarted(manager: EntityManager): Promise<void> {
+    const [{ ready }] = await manager.query(`select to_regclass('trades') is not null as ready`);
+    if (!ready) throw new ServiceUnavailableException('The engine is still starting, try again');
   }
 
   private async totals(manager: EntityManager, from: Date, to: Date): Promise<Totals> {

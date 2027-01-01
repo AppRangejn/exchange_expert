@@ -6,16 +6,18 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { JwtStrategy } from '../src/auth/strategies/jwt.strategy';
 import { TokenKeysService } from '../src/auth/token-keys.service';
+import { databaseOptions } from '../src/database/database.config';
 import { AuthDatabase, authDatabase } from './setup/auth-database';
 import { makeKeys } from './setup/test-keys';
 
 describe('keys of this installation', () => {
-  const read = ({ folder, walletSecretFile, redisPasswordFile }: ReturnType<typeof makeKeys>) =>
+  const read = (keys: ReturnType<typeof makeKeys>) =>
     [
-      join(folder, 'access.pem'),
-      join(folder, 'refresh.pem'),
-      walletSecretFile,
-      redisPasswordFile,
+      join(keys.folder, 'access.pem'),
+      join(keys.folder, 'refresh.pem'),
+      keys.walletSecretFile,
+      keys.redisPasswordFile,
+      keys.databasePasswordFile,
     ].map((file) => readFileSync(file, 'utf8'));
 
   it('are made once, and are different everywhere', () => {
@@ -23,10 +25,10 @@ describe('keys of this installation', () => {
     const before = read(first);
     const again = makeKeys(first.folder);
 
-    expect(first.output.match(/made/g)).toHaveLength(4);
-    expect(again.output.match(/kept/g)).toHaveLength(4);
+    expect(first.output.match(/made/g)).toHaveLength(5);
+    expect(again.output.match(/kept/g)).toHaveLength(5);
     expect(read(again)).toEqual(before);
-    expect(new Set([...before, ...read(makeKeys())]).size).toBe(8);
+    expect(new Set([...before, ...read(makeKeys())]).size).toBe(10);
     // only the owner of the file can read it
     expect(statSync(first.walletSecretFile).mode & 0o777).toBe(0o400);
   });
@@ -51,6 +53,20 @@ describe('keys of this installation', () => {
     expect(start(withAccessKey(rsa.export({ type: 'pkcs8', format: 'pem' }).toString()))).toThrow(
       'must be an EC key',
     );
+  });
+});
+
+describe('the password of the database', () => {
+  const settings = ['DATABASE_PASSWORD', 'DATABASE_PASSWORD_FILE'];
+  afterEach(() => settings.forEach((name) => delete process.env[name]));
+  const password = () => (databaseOptions() as { password?: string }).password;
+
+  it('is taken from the file, without a file from the setting', () => {
+    const { databasePasswordFile } = makeKeys();
+    process.env.DATABASE_PASSWORD = 'exchange';
+    expect(password()).toBe('exchange');
+    process.env.DATABASE_PASSWORD_FILE = databasePasswordFile;
+    expect(password()).toBe(readFileSync(databasePasswordFile, 'utf8'));
   });
 });
 

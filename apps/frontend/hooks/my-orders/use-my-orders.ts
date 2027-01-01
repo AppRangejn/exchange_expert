@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { usePolling } from '@/hooks/use-polling';
+import { ask } from '@/lib/ask';
 import type { Order } from '@/lib/my-orders/types';
 
 // the orders of the logged in user, asked again every few seconds, and the
@@ -22,12 +23,11 @@ export function useMyOrders() {
     // true for an answer older than the one on the screen
     const late = () => number < shown.current;
     try {
-      const res = await fetch('/api/orders');
-      const data = await res.json();
+      const { ok, status, data } = await ask<Order[]>('/api/orders');
       if (late()) return;
       shown.current = number;
-      setLoggedOut(res.status === 401);
-      if (!res.ok) throw new Error(data.error);
+      setLoggedOut(status === 401);
+      if (!ok) throw new Error(data.error);
       setOrders(data);
       setLoadError(null);
     } catch (err) {
@@ -44,8 +44,8 @@ export function useMyOrders() {
     setCancelError(null);
     setCancelling((ids) => new Set(ids).add(id));
     try {
-      const res = await fetch(`/api/orders/${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error((await res.json()).error);
+      const { ok, data } = await ask(`/api/orders/${id}`, { method: 'DELETE' });
+      if (!ok) throw new Error(data.error);
     } catch (err) {
       setCancelError((err as Error).message);
     }

@@ -1,4 +1,5 @@
 import { DataSourceOptions } from 'typeorm';
+import { secretFromFile } from '../config/secret-file';
 import { DATABASE_LIMITS } from './database-limits';
 import { LedgerEntry } from './entities/ledger-entry.entity';
 import { SettledTrade } from './entities/settled-trade.entity';
@@ -15,7 +16,10 @@ export function databaseOptions(): DataSourceOptions {
     host: process.env.LEDGER_DATABASE_HOST,
     port: Number(process.env.LEDGER_DATABASE_PORT ?? 5432),
     username: process.env.LEDGER_DATABASE_USER,
-    password: process.env.LEDGER_DATABASE_PASSWORD,
+    // the file is used in Docker, its password is random
+    password: process.env.LEDGER_DATABASE_PASSWORD_FILE
+      ? secretFromFile('LEDGER_DATABASE_PASSWORD_FILE')
+      : process.env.LEDGER_DATABASE_PASSWORD,
     database: process.env.LEDGER_DATABASE_NAME,
     entities: [Wallet, LedgerEntry, SettledTrade, StartingFunds],
     // Tables are changed only by migrations, run at startup (run-migrations.ts).

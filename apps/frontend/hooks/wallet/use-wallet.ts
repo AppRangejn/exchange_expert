@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
+import { ask } from '@/lib/ask';
 import type { Balance } from '@/lib/wallet/types';
 import { WS_URL } from '@/lib/ws-url';
 
@@ -26,11 +27,10 @@ export function useWallet() {
       }
       loading = true;
       try {
-        const res = await fetch('/api/wallet');
-        const data = await res.json();
+        const { ok, status, data } = await ask<Balance[]>('/api/wallet');
         if (closed) return;
-        setLoggedOut(res.status === 401);
-        if (!res.ok) throw new Error(data.error);
+        setLoggedOut(status === 401);
+        if (!ok) throw new Error(data.error);
         setBalances(data);
         setError(null);
       } catch (err) {

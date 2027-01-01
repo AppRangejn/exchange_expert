@@ -9,7 +9,7 @@ const book = (seq: number) => ({ seq, bids: [], asks: [] });
 describe('a lost book update', () => {
   it('is repeated to the watchers of the instrument', async () => {
     const emit = jest.fn();
-    const feed = { latest: jest.fn(async () => book(7)) };
+    const feed = { latestSeq: jest.fn(async () => 7) };
     const orders = { getDepth: jest.fn(async () => book(7)) };
     const gateway = new LiveBookGateway(
       orders as unknown as OrdersService,
@@ -34,7 +34,7 @@ describe('a lost book update', () => {
     const orders = { getDepth: jest.fn(async () => Promise.reject(new Error('not the owner'))) };
     const gateway = new LiveBookGateway(
       orders as unknown as OrdersService,
-      { latest: jest.fn(async () => book(7)) } as unknown as BookFeedService,
+      { latestSeq: jest.fn(async () => 7) } as unknown as BookFeedService,
       {} as unknown as Repository<TradeRecord>,
     );
     const rooms = new Map([['ABC', 1], ['user:alice', 1]]);
@@ -59,6 +59,6 @@ describe('a lost book update', () => {
     feed.onApplicationShutdown();
 
     expect(send).toHaveBeenCalledTimes(2);
-    expect(send.mock.calls[1][3]).toBe(3); // the same number
+    expect(send.mock.calls[1][4]).toBe(3); // the same number
   });
 });

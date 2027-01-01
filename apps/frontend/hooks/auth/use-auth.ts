@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { ask } from '@/lib/ask';
 
 // log in, register and log out, with the message for the user. The tokens stay
 // in cookies which the page cannot read
@@ -12,12 +13,12 @@ export function useAuth() {
     setMessage(null);
     setLoading(true);
     try {
-      const res = await fetch('/api/auth', {
+      const { ok, data } = await ask('/api/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode, email, password }),
       });
-      if (!res.ok) throw new Error((await res.json()).error);
+      if (!ok) throw new Error(data.error);
       router.push('/orders');
     } catch (err) {
       setMessage({ ok: false, text: (err as Error).message });

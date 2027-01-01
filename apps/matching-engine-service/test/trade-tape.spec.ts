@@ -29,6 +29,7 @@ async function setup(savedBefore: number[]) {
     onBook: async () => undefined,
     onTrades: async (listener: typeof announce) => void (announce = listener),
     latest: async () => null,
+    latestSeq: async () => null,
   };
   const gateway = new LiveBookGateway(
     { getDepth: async () => ({ seq: 0, bids: [], asks: [] }) } as unknown as OrdersService,

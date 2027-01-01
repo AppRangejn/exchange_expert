@@ -20,7 +20,7 @@ const connection = {
   host: 'localhost',
   port: Number(process.env.TEST_DATABASE_PORT ?? 5433),
   username: 'exchange',
-  password: 'exchange',
+  password: process.env.TEST_DATABASE_PASSWORD ?? 'exchange',
   database: 'exchange',
 };
 const SWITCHING = 'Біржа перемикається на інший сервер, спробуйте ще';

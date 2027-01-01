@@ -45,24 +45,32 @@ Compose 2.24 or newer for this.
 
 - Keys are not settings. The `keys` job in `docker-compose.yml` makes random ones on
   the first start and keeps them in Docker volumes: two key pairs for the tokens,
-  the secret between the engine and settlement, and the password of Redis.
-  `docker compose down -v` deletes
-  them together with the database. New token keys log everybody out.
-- To start a service without Docker, run `node apps/keys/make-keys.mjs keys keys keys`
+  the secret between the engine and settlement, and the passwords of Redis and
+  PostgreSQL. `docker compose down -v` deletes them together with the database. New token keys log everybody out.
+- To start a service without Docker, run
+  `node apps/keys/make-keys.mjs keys keys keys keys`
   and set `TOKEN_KEYS_DIR` and `WALLET_SECRET_FILE` (the file `wallet-secret`). If
-  Redis has a password, also set `REDIS_PASSWORD_FILE`.
+  Redis has a password, also set `REDIS_PASSWORD_FILE`. The password of PostgreSQL goes to
+  `DATABASE_PASSWORD`, for settlement `LEDGER_DATABASE_PASSWORD`.
 - `FORWARD_SECRET` (the engines use it to talk to each other) can stay empty,
   then a random one is made and shared through Redis.
 - `INSTRUMENTS` is the list of instruments which take new orders. The buttons of the
   website are in `apps/frontend/lib/instruments.ts`.
-- `LOGIN_ATTEMPTS`, `LOGIN_ATTEMPTS_PER_ACCOUNT`, `LOGIN_ATTEMPTS_PER_ADDRESS` and
-  `REGISTRATIONS_PER_ADDRESS` are described in "Login attempts".
+- `LOGIN_ATTEMPTS`, `LOGIN_ATTEMPTS_PER_ACCOUNT`, `LOGIN_ATTEMPTS_PER_ADDRESS`,
+  `LOGINS_PER_ACCOUNT` and `REGISTRATIONS_PER_ADDRESS` are described in "Login attempts".
 - To open the website from another computer, set `NEXT_PUBLIC_WS_URL` before the
   build, for example `ws://192.168.1.10:3001`. The host must be the same as in the
   address of the website. If they are on different domains, also set
   `WEBSITE_ORIGINS` for the engine.
 
-The database password in the example files is only for a local run.
+PostgreSQL listens on `localhost:5433`, user and database `exchange`. To see its password:
+
+```bash
+docker compose exec exchange-db cat /keys/database/database-password
+```
+
+A database made by an older version had the public password `exchange`. The job
+`database-password` changes it on the next `docker compose up`, the data stays.
 
 ### Login attempts
 
@@ -71,6 +79,7 @@ The database password in the example files is only for a local run.
 | Wrong passwords for one email from one address | 5 in 15 minutes |
 | Wrong passwords for one email from all addresses | 30 in an hour |
 | Wrong passwords from one address for all emails | 30 in 15 minutes |
+| Logins with the right password to one account from one address | 30 in 15 minutes |
 | New accounts from one address | 20 in an hour |
 
 Above the limit the answer is 429 with `Retry-After`, also for the right password.
@@ -99,6 +108,7 @@ the class and the tables are different.
 ```bash
 docker compose up -d --wait exchange-db redis
 export REDIS_PASSWORD=$(docker compose exec -T redis cat /keys/redis/redis-password)
+export TEST_DATABASE_PASSWORD=$(docker compose exec -T exchange-db cat /keys/database/database-password)
 cd apps/matching-engine-service && npm ci && npm test
 cd ../settlement-service && npm ci && npm test
 cd ../frontend && npm ci && npm test
@@ -365,8 +375,10 @@ owner, the queue gets only finished trades.
   reconciliation need no login, so they are reachable only from the same computer:
   settlement on port 3002, the engines on 3010 and 3011. nginx answers 404 to
   them on port 3001.
-- Redis has a random password, made on the first start. Only the engines and
-  settlement can read it.
+- Redis and PostgreSQL have random passwords, made on the first start. Only the engines
+  and settlement can read them.
+- The website, nginx, the engines and settlement run without the special rights of root
+  (`cap_drop`, `no-new-privileges`) and with at most 1 GB of memory each.
 - The website container is in its own network. It reaches nginx, the engines and
   settlement, but not PostgreSQL, Redis or the internet.
 - The website, the engines and settlement don't run as root, and their images have no
@@ -461,6 +473,12 @@ These were found later, while testing the changes.
 | 64 | The limit of subscribes was only for one connection, and one address can open 200. They got 3,420 full books of 3,000 price levels in 9 seconds | A limit for the whole address, 300 in 10 seconds | `subscribe.spec.ts` |
 | 65 | After a bug in the website itself the browser got its internal text (`Cannot read properties of null...`), and the log got nothing | The user sees a general text, the error with its stack goes to the log | `error-response.spec.ts` |
 | 66 | Answers with tokens, wallets and orders did not forbid a browser or a proxy to keep a copy | `Cache-Control: no-store` in every answer of the engines and of `/api` of the website | `no-store.spec.ts`, steps below |
+| 67 | The password of PostgreSQL was `exchange`, in the repository | A random one. An older database gets it on the next start, without losing data | `token-keys.spec.ts`, steps below |
+| 68 | Logins with the right password had no limit. 474 logins in 8 seconds made 474 rows in `sessions` | 30 in 15 minutes for one account and address | `auth-limit.spec.ts` |
+| 69 | While the website was down, its open pages showed `Unexpected token...`: nginx answers with a plain text, and they expected JSON | A clear text. After an order the user can press the button again, a second order is not placed | `ask.spec.ts` |
+| 70 | Every request to `/api/status`, which needs no login, made three more requests to the services | Everybody who asks within a second gets the same answer | `status-route.spec.ts` |
+| 71 | For every update Redis decoded the whole stored book, and every 5 seconds the engines loaded it, only to compare one number | The number is stored separately, and the levels of an unchanged book are counted once | `stored-book.spec.ts`, `live-book.spec.ts` |
+| 72 | The first start of a new installation logged the error `relation "trades" does not exist`: settlement was ready before the engine | Settlement waits with the first check until the engine has made its tables | `reconciliation-load.spec.ts` |
 
 ### How to reproduce
 
@@ -525,6 +543,9 @@ Where the table names a test, the test repeats the problem. The rest is here.
   still gives 0.
 - **66**: run `curl -i localhost:3000/api/wallet` and `curl -i localhost:3001/wallet`. Before
   the fix there was no `Cache-Control` in the answers.
+- **67**: run
+  `docker compose exec -e PGPASSWORD=exchange exchange-db psql -h exchange-db -U exchange -c 'select 1'`.
+  Before the fix it let you in, now: `password authentication failed`.
 - **55**: run `docker compose stop settlement-service` and make a trade. Open Redis with
   `docker compose exec redis sh -c 'REDISCLI_AUTH=$(cat /keys/redis/redis-password) redis-cli'`,
   type `config set maxmemory 1` and start settlement again. The trade is settled, before
@@ -598,13 +619,13 @@ reconciliation answered `ok`.
   33 ms with 50,000. The price levels are counted from all orders again for every update.
 - All instruments usually belong to one engine, the second one is a reserve. Sharing them
   between the engines would raise the limit from "Under load".
-- Not ready for the open internet: the status page needs no login, and the
-  password of PostgreSQL is in the repository (its port is open only to the same
-  computer).
+- Not ready for the open internet: the status page needs no login, and there is no https.
 - There is no `Strict-Transport-Security` header: the local setup is plain http. Add
   it together with https.
 - Somebody can keep a user from logging in with 30 wrong passwords an hour from
   several addresses. A second factor would fix it.
 - One address can still ask for its 300 books in the same second. With 3,000 price levels
   orders then wait up to 1.5 s, once in 10 seconds.
+- Reconciliation reads the whole history. While somebody has the status page open it runs
+  every 30 seconds, so with millions of trades it should check only the new part.
 - A broken network between the two engines was not tested.

@@ -10,6 +10,11 @@ const ENGINES = [
 ];
 const SETTLEMENT_URL = process.env.SETTLEMENT_URL ?? 'http://localhost:3002';
 
+// The page needs no login, and one answer costs three requests and a look into the
+// database and Redis: everybody who asks within a second gets the same one
+const KEEP_MS = 1000;
+let last: { at: number; status: ReturnType<typeof readStatus> } | undefined;
+
 // null = the service did not answer
 async function statusOf(url: string) {
   try {
@@ -23,9 +28,14 @@ async function statusOf(url: string) {
   }
 }
 
-export async function GET() {
+async function readStatus() {
   const [settlement, ...engines] = await Promise.all(
     [SETTLEMENT_URL, ...ENGINES].map(statusOf),
   );
-  return NextResponse.json({ engines, settlement });
+  return { engines, settlement };
+}
+
+export async function GET() {
+  if (!last || Date.now() - last.at >= KEEP_MS) last = { at: Date.now(), status: readStatus() };
+  return NextResponse.json(await last.status);
 }

@@ -1,4 +1,5 @@
 import { DataSourceOptions } from 'typeorm';
+import { secretFromFile } from '../config/secret-file';
 import { DATABASE_LIMITS } from './database-limits';
 import { InstrumentOwner } from './entities/instrument-owner.entity';
 import { Order } from './entities/order.entity';
@@ -19,7 +20,10 @@ export function databaseOptions(): DataSourceOptions {
     host: process.env.DATABASE_HOST,
     port: Number(process.env.DATABASE_PORT ?? 5432),
     username: process.env.DATABASE_USER,
-    password: process.env.DATABASE_PASSWORD,
+    // the file is used in Docker, its password is random
+    password: process.env.DATABASE_PASSWORD_FILE
+      ? secretFromFile('DATABASE_PASSWORD_FILE')
+      : process.env.DATABASE_PASSWORD,
     database: process.env.DATABASE_NAME,
     entities: [User, Session, Order, InstrumentOwner, TradeRecord],
     // Tables are changed only by migrations, run at startup (run-migrations.ts).

@@ -1,5 +1,6 @@
 // Makes the keys of this installation, so no secret is kept in the repository.
-// Usage: node make-keys.mjs <token keys folder> <wallet secret folder> <Redis password folder>
+// Usage: node make-keys.mjs <token keys folder> <wallet secret folder>
+//          <Redis password folder> <database password folder>
 //
 // Runs before the services on every start, but a key which is there already is
 // never changed: a new one would log everybody out.
@@ -7,10 +8,11 @@ import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { chownSync, existsSync, linkSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const [tokens, wallet, redis] = process.argv.slice(2);
-if (!tokens || !wallet || !redis) {
+const [tokens, wallet, redis, database] = process.argv.slice(2);
+if (!tokens || !wallet || !redis || !database) {
   console.error(
-    'Usage: node make-keys.mjs <token keys folder> <wallet secret folder> <Redis password folder>',
+    'Usage: node make-keys.mjs <token keys folder> <wallet secret folder> ' +
+      '<Redis password folder> <database password folder>',
   );
   process.exit(1);
 }
@@ -57,3 +59,4 @@ make(tokens, 'access.pem', privateKey);
 make(tokens, 'refresh.pem', privateKey);
 make(wallet, 'wallet-secret', () => randomBytes(32).toString('hex'));
 make(redis, 'redis-password', () => randomBytes(32).toString('hex'));
+make(database, 'database-password', () => randomBytes(32).toString('hex'));

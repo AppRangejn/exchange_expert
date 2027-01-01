@@ -79,6 +79,19 @@ describe('live order book', () => {
     service.onModuleDestroy();
   });
 
+  it('counts the levels again only after a change', async () => {
+    const { service, orderBook, rows } = createService();
+    await service.submitOrder(order('sell', 3), 'alice');
+    const before = orderBook.depth('ABC');
+    expect(orderBook.depth('ABC')).toBe(before);
+
+    await service.submitOrder(order('buy', 1), 'bob');
+    expect(orderBook.depth('ABC').asks).toEqual([{ price: '100.00', quantity: '2.00000000' }]);
+    await service.cancelOrder([...rows.keys()][0], 'alice');
+    expect(orderBook.depth('ABC').asks).toEqual([]);
+    service.onModuleDestroy();
+  });
+
   it('sums quantity per price and hides order owners', async () => {
     const { service, orderBook } = createService();
 

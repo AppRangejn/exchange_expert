@@ -107,6 +107,20 @@ describe('limit of login attempts and new accounts', () => {
     }
   });
 
+  it('allows 30 logins with the right password, others are not affected', async () => {
+    const [email, address] = [newEmail(), newAddress()];
+    for (let i = 0; i < 30; i += 1) {
+      // a wrong one in between is not a login
+      if (i % 10 === 0) expect((await login(email, 'wrong', address)).status).toBe(401);
+      expect((await login(email, RIGHT, address, i % 2)).status).toBe(201);
+    }
+    checked = 0;
+    expect((await login(email, RIGHT, address)).status).toBe(429);
+    expect(checked).toBe(0); // the slow check did not run
+    expect((await login(email, RIGHT, newAddress())).status).toBe(201);
+    expect((await login(newEmail(), RIGHT, address)).status).toBe(201);
+  });
+
   it('stops guessing one account from many addresses', async () => {
     const email = newEmail();
     const statuses = await wrong(31, () => email, newAddress);

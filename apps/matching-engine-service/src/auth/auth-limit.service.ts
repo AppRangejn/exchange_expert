@@ -40,7 +40,7 @@ for _, key in ipairs(KEYS) do
 end`;
 
 /**
- * How many wrong passwords and new accounts are allowed. The counters are in
+ * How many wrong passwords, logins and new accounts are allowed. The counters are in
  * Redis, so both engines share them. An attempt is counted before the password
  * is checked and given back if it was not a wrong one.
  */
@@ -49,6 +49,7 @@ export class AuthLimitService implements OnApplicationShutdown {
   private readonly perAccountAndAddress = positiveInt('LOGIN_ATTEMPTS', 5);
   private readonly perAccount = positiveInt('LOGIN_ATTEMPTS_PER_ACCOUNT', 30);
   private readonly perAddress = positiveInt('LOGIN_ATTEMPTS_PER_ADDRESS', 30);
+  private readonly logins = positiveInt('LOGINS_PER_ACCOUNT', 30);
   private readonly newAccounts = positiveInt('REGISTRATIONS_PER_ADDRESS', 20);
   private readonly redis = createRedis('auth limit', REFUSE_SOON);
 
@@ -68,13 +69,21 @@ export class AuthLimitService implements OnApplicationShutdown {
       { key: `attempts:address:${address}`, limit: this.perAddress, seconds: 15 * MINUTE },
     ];
 
-    await this.take([own, ...shared]);
+    // The right password too: every login costs 60 ms of the processor and a row
+    // in "sessions", so one account could keep an engine busy
+    const opened = {
+      key: `attempts:opened:${account}:${address}`,
+      limit: this.logins,
+      seconds: 15 * MINUTE,
+    };
+
+    await this.take([own, opened, ...shared]);
     let result: T;
     try {
       result = await check();
     } catch (err) {
       // the database is down: not a wrong password
-      if (!isWrongPassword(err)) await this.giveBack([own, ...shared]);
+      await this.giveBack(isWrongPassword(err) ? [opened] : [own, opened, ...shared]);
       throw err;
     }
     // Whoever knows the password may forget the earlier mistakes, but only in

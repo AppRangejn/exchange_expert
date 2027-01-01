@@ -34,6 +34,16 @@ describe('reconciliation under many requests', () => {
     expect(later.reconciliation).toMatchObject(answer);
   });
 
+  it('compares nothing before the engine has made its tables', async () => {
+    const query = jest.fn(async (sql: string) => (sql.includes('to_regclass') ? [{ ready: false }] : []));
+    const first = new ReconciliationService({
+      transaction: (_: string, work: (manager: unknown) => unknown) => work({ query }),
+    } as unknown as DataSource);
+
+    await expect(first.check()).rejects.toThrow('The engine is still starting');
+    expect(query).toHaveBeenCalledTimes(2); // the time limit and the question
+  });
+
   it('/status shows what it can when the queue and the database are down', async () => {
     const broken = { transaction: async () => Promise.reject(new Error('db is down')) };
     const status = new MonitoringController(
